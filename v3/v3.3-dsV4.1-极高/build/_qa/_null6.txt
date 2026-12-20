@@ -1,0 +1,307 @@
+{
+ "node": [
+  "0-01",
+  "0-03",
+  "0-03b",
+  "0-03c",
+  "0-03d",
+  "甲1",
+  "甲2b",
+  "甲3"
+ ],
+ "base": {
+  "actors": [
+   "visitor",
+   "teodoro"
+  ],
+  "choices": 3
+ },
+ "hasLayoutBtns": {
+  "layout": 2,
+  "ratio": [
+   "左 25%",
+   "左 50%",
+   "左 75%"
+  ]
+ },
+ "s50": {
+  "cls": "split",
+  "splitVar": "50%",
+  "stageW": 1003,
+  "stageH": 564,
+  "bgwrap": {
+   "x": 0,
+   "y": 0,
+   "w": 501,
+   "h": 564
+  },
+  "panel": {
+   "x": 501,
+   "y": 0,
+   "w": 501,
+   "h": 564
+  },
+  "textbox": {
+   "x": 502,
+   "y": 72,
+   "w": 500,
+   "h": 314
+  },
+  "sheet": {
+   "x": 502,
+   "y": 105,
+   "w": 500,
+   "h": 247
+  },
+  "choices": {
+   "x": 520,
+   "y": 386,
+   "w": 464,
+   "h": 166
+  },
+  "bgOverflow": "hidden",
+  "bgSize": "cover",
+  "bgPos": "50% 100%",
+  "bgImg": "none",
+  "panelBg": "rgb(10, 9, 8)",
+  "panelBgImg": "none",
+  "panelLeftBorder": "rgba(200, 162, 92, 0.22)",
+  "tbBg": "rgb(10, 9, 8)",
+  "tbBgImg": "none",
+  "tbFilter": "none",
+  "tbBorder": "0px",
+  "stageBg": "rgb(10, 9, 8)",
+  "expandDisplay": "none",
+  "alphaDisplay": "none",
+  "moreDisplay": "none",
+  "tbClass": "",
+  "sheetMaxH": "none",
+  "sheetOverflowY": "auto",
+  "sheetScroll": 1805,
+  "sheetClient": 247,
+  "sheetFullText": 926,
+  "hint": "完整正文 · 可上下滚动回看",
+  "actors": [
+   {
+    "id": "visitor",
+    "x": 20,
+    "w": 219,
+    "h": 508,
+    "rigW": 220,
+    "rigH": 509
+   },
+   {
+    "id": "teodoro",
+    "x": 262,
+    "w": 219,
+    "h": 508,
+    "rigW": 220,
+    "rigH": 509
+   }
+  ],
+  "cast": {
+   "x": 0,
+   "y": 0,
+   "w": 501,
+   "h": 564
+  },
+  "rainW": 501
+ },
+ "afterChoice": {
+  "node": "0-03La",
+  "actors": 2,
+  "choices": 0
+ },
+ "s25": {
+  "cls": "split",
+  "splitVar": "25%",
+  "stageW": 1003,
+  "stageH": 564,
+  "bgwrap": {
+   "x": 0,
+   "y": 0,
+   "w": 251,
+   "h": 564
+  },
+  "panel": {
+   "x": 251,
+   "y": 0,
+   "w": 752,
+   "h": 564
+  },
+  "textbox": {
+   "x": 252,
+   "y": 72,
+   "w": 751,
+   "h": 314
+  },
+  "sheet": {
+   "x": 252,
+   "y": 105,
+   "w": 751,
+   "h": 247
+  },
+  "choices": {
+   "x": 270,
+   "y": 386,
+   "w": 715,
+   "h": 166
+  },
+  "bgOverflow": "hidden",
+  "bgSize": "cover",
+  "bgPos": "50% 100%",
+  "bgImg": "url(\"file:///PROJECT/",
+  "panelBg": "rgb(10, 9, 8)",
+  "panelBgImg": "none",
+  "panelLeftBorder": "rgba(200, 162, 92, 0.22)",
+  "tbBg": "rgb(10, 9, 8)",
+  "tbBgImg": "none",
+  "tbFilter": "none",
+  "tbBorder": "0px",
+  "stageBg": "rgb(10, 9, 8)",
+  "expandDisplay": "none",
+  "alphaDisplay": "none",
+  "moreDisplay": "none",
+  "tbClass": "",
+  "sheetMaxH": "none",
+  "sheetOverflowY": "auto",
+  "sheetScroll": 1275,
+  "sheetClient": 247,
+  "sheetFullText": 926,
+  "hint": "完整正文 · 可上下滚动回看",
+  "actors": [
+   {
+    "id": "visitor",
+    "x": 20,
+    "w": 94,
+    "h": 508,
+    "rigW": 94,
+    "rigH": 509
+   },
+   {
+    "id": "teodoro",
+    "x": 137,
+    "w": 94,
+    "h": 508,
+    "rigW": 94,
+    "rigH": 509
+   }
+  ],
+  "cast": {
+   "x": 0,
+   "y": 0,
+   "w": 251,
+   "h": 564
+  },
+  "rainW": 251
+ },
+ "s75": {
+  "cls": "split narrow-right",
+  "splitVar": "75%",
+  "stageW": 1003,
+  "stageH": 564,
+  "bgwrap": {
+   "x": 0,
+   "y": 0,
+   "w": 752,
+   "h": 564
+  },
+  "panel": {
+   "x": 752,
+   "y": 0,
+   "w": 251,
+   "h": 564
+  },
+  "textbox": {
+   "x": 753,
+   "y": 104,
+   "w": 250,
+   "h": 308
+  },
+  "sheet": {
+   "x": 753,
+   "y": 137,
+   "w": 250,
+   "h": 241
+  },
+  "choices": {
+   "x": 763,
+   "y": 412,
+   "w": 230,
+   "h": 142
+  },
+  "bgOverflow": "hidden",
+  "bgSize": "cover",
+  "bgPos": "50% 100%",
+  "bgImg": "url(\"file:///PROJECT/",
+  "panelBg": "rgb(10, 9, 8)",
+  "panelBgImg": "none",
+  "panelLeftBorder": "rgba(200, 162, 92, 0.22)",
+  "tbBg": "rgb(10, 9, 8)",
+  "tbBgImg": "none",
+  "tbFilter": "none",
+  "tbBorder": "0px",
+  "stageBg": "rgb(10, 9, 8)",
+  "expandDisplay": "none",
+  "alphaDisplay": "none",
+  "moreDisplay": "none",
+  "tbClass": "",
+  "sheetMaxH": "none",
+  "sheetOverflowY": "auto",
+  "sheetScroll": 4083,
+  "sheetClient": 241,
+  "sheetFullText": 926,
+  "hint": "完整正文 · 可上下滚动回看",
+  "actors": [
+   {
+    "id": "visitor",
+    "x": 20,
+    "w": 345,
+    "h": 508,
+    "rigW": 345,
+    "rigH": 509
+   },
+   {
+    "id": "teodoro",
+    "x": 387,
+    "w": 345,
+    "h": 508,
+    "rigW": 345,
+    "rigH": 509
+   }
+  ],
+  "cast": {
+   "x": 0,
+   "y": 0,
+   "w": 752,
+   "h": 564
+  },
+  "rainW": 752
+ },
+ "afterF": {
+  "cls": "split narrow-right",
+  "tb": ""
+ },
+ "classic": {
+  "cls": "",
+  "panel": {
+   "x": 0,
+   "y": 117,
+   "w": 1003,
+   "h": 448
+  },
+  "cast": {
+   "x": 0,
+   "w": 1003,
+   "h": 153
+  },
+  "expandDisplay": "flex"
+ },
+ "mobile": {
+  "cls": "",
+  "innerW": 390,
+  "innerH": 844,
+  "splitVar": "50%"
+ },
+ "errs": []
+}

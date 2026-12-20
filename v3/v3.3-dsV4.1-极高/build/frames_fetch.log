@@ -1,0 +1,51 @@
+already 5 todo 40
+done teodoro_firm True
+done teodoro_grief True
+done teodoro_write True
+done teodoro_raise True
+CLI not success visitor_lean {'error': {'code': 'DownloadFileError', 'message': 'Download image error. detail error info: fail to get https://example.invalid/removed, fail to read https://example.invalid/removed res
+CLI not success visitor_lean {'error': {'code': 'DownloadFileError', 'message': 'Download image error. detail error info: fail to get https://example.invalid/removed, fail to read https://example.invalid/removed res
+done visitor_smile True
+done visitor_cold True
+done visitor_lean True
+done visitor_point True
+done visitor_flick True
+done visitor_stare True
+done felisberto_shout True
+CLI not success felisberto_sneer {'error': {'code': 'DownloadFileError', 'message': 'Download image error. detail error info: fail to get https://example.invalid/removed, fail to read https://example.invalid/removed res
+done felisberto_cane True
+done felisberto_collapse True
+done felisberto_gasp True
+CLI not success wife_tears {'error': {'code': 'DownloadFileError', 'message': 'Download image error. detail error info: fail to get https://example.invalid/removed, fail to read https://example.invalid/removed res
+done felisberto_sneer True
+CLI not success wife_tears {'error': {'code': 'DownloadFileError', 'message': 'Download image error. detail error info: fail to get https://example.invalid/removed, fail to read https://example.invalid/removed res
+done wife_cough True
+CLI not success laozhou_wary {'error': {'code': 'DownloadFileError', 'message': 'Download image error. detail error info: fail to get https://example.invalid/removed, fail to read https://example.invalid/removed res
+done wife_tears True
+done wife_smile True
+done wife_worry True
+done laozhou_wary True
+done laozhou_sigh True
+done laozhou_earnest True
+done comprador_sly True
+done comprador_cold True
+done comprador_bow True
+done jinghe_down True
+CLI not success priest_hands {'error': {'code': 'DownloadFileError', 'message': 'Download image error. detail error info: fail to get https://example.invalid/removed, fail to read https://example.invalid/removed res
+done jinghe_turn True
+done jinghe_smile True
+CLI not success priest_hands {'error': {'code': 'DownloadFileError', 'message': 'Download image error. detail error info: fail to get https://example.invalid/removed, fail to read https://example.invalid/removed res
+done priest_concern True
+done priest_hands True
+done priest_bless True
+done miguel_worried True
+done miguel_smile True
+CLI not success ferreira_setdown {'error': {'code': 'DownloadFileError', 'message': 'Download image error. detail error info: fail to get https://example.invalid/removed, fail to read https://example.invalid/removed res
+done miguel_serious True
+done ferreira_stern True
+done ferreira_setdown True
+done ferreira_lean True
+done sofia_cry True
+done sofia_resolute True
+done sofia_clasp True
+gen frames: 45 / 45 bad: []

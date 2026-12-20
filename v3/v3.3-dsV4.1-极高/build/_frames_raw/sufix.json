@@ -1,0 +1,14 @@
+{
+  "image_format": "webp",
+  "image_height": 1773,
+  "image_size": 179830,
+  "image_url": "https://example.invalid/removed",
+  "image_width": 1330,
+  "request_id": "20261216222031438516F364B3C3B15DD8",
+  "success": true,
+  "task_id": "amk-tool-remove-image-background-2987324401922",
+  "task_type": "remove-image-background",
+  "usage": {
+    "normalized_usage": 0.00138
+  }
+}

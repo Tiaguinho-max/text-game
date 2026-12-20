@@ -1,0 +1,266 @@
+{
+ "boot": {
+  "ready": "complete",
+  "title": "满大人的铃 · v3.3",
+  "errs": [],
+  "start": true
+ },
+ "afterStart": {
+  "coverHide": true,
+  "pos": 0,
+  "node": "0-01",
+  "title": "孔塞桑巷一百零六号 · 八月里的傍晚",
+  "segs": 6,
+  "tl": "has-more",
+  "toggle": "展开全文（共 6 段） ▴",
+  "more": "▾ 点击或上滑展开全文（共 6 段）",
+  "actorN": 1,
+  "bgm": "bgm_01_attic_winter",
+  "panelH": "339px",
+  "stageStacking": ""
+ },
+ "geom": {
+  "ntBottom": 369,
+  "tbTop": 381.296875,
+  "gap": 12.296875,
+  "castBottom": 381,
+  "castTop": 0,
+  "actorH": 325,
+  "sheetScroll": 393,
+  "sheetClient": 129,
+  "fs": "17px",
+  "lh": "33.15px"
+ },
+ "expandTest": {
+  "expanded": true,
+  "reading": true,
+  "castTop": 43.21875,
+  "castBottom": 532.8125,
+  "castH": 489.59375,
+  "tbTop": 238.34375
+ },
+ "at003": {
+  "node": "0-03",
+  "title": "桌子另一边 · 青衣人",
+  "cast": [
+   "visitor",
+   "teodoro"
+  ],
+  "bgm": "bgm_02_bell_notary",
+  "moodLine": "has-more"
+ },
+ "atLa": {
+  "node": "0-03Lb",
+  "cast": [
+   "teodoro:cold"
+  ],
+  "flags": 1
+ },
+ "afterLa": {
+  "node": "0-03Lb",
+  "choices": []
+ },
+ "atLb": {
+  "node": "0-03Lb"
+ },
+ "afterLb": {
+  "node": "0-03Lb",
+  "title": "一道没有落下来的闪电"
+ },
+ "jia2": {
+  "cast": [
+   "visitor_white|visitor_white|cold",
+   "teodoro|teodoro|shock"
+  ],
+  "names": [
+   "白衣人桌子另一边的来客",
+   "特奥多罗财政衙门誊录文书"
+  ],
+  "img": "9%88/assets/anim/visitor_white_calm.webp"
+ },
+ "d01": {
+  "cast": [
+   "priest:calm",
+   "teodoro:tired"
+  ],
+  "acts": 2
+ },
+ "d01cue": {
+  "after10": [
+   "marcelo",
+   "teodoro"
+  ],
+  "after17": [
+   "miguel",
+   "teodoro"
+  ]
+ },
+ "d03": {
+  "before": [
+   "felisberto",
+   "teodoro"
+  ],
+  "mid": [
+   "policeman:calm",
+   "teodoro:cold"
+  ],
+  "after": [
+   "policeman:calm",
+   "teodoro:cold"
+  ]
+ },
+ "d07b": {
+  "cast": [
+   "policeman:calm",
+   "teodoro:tired"
+  ],
+  "who": "你"
+ },
+ "jia7": {
+  "scene": "sets/img/scene_portrait.webp\")",
+  "bgm": "bgm_china"
+ },
+ "jia1": {
+  "before": {
+   "sceneKey": "table",
+   "cast": [
+    "teodoro"
+   ]
+  },
+  "mid": {
+   "sceneKey": "beijing",
+   "cast": [],
+   "bgm": "bgm_02_bell_notary",
+   "rain": false
+  },
+  "after": {
+   "sceneKey": "table",
+   "cast": [
+    "teodoro"
+   ]
+  }
+ },
+ "ending": {
+  "on": true,
+  "ps": 3,
+  "chars": 119,
+  "hudZ": "76",
+  "endZ": "75",
+  "hudClickable": true,
+  "bgm": "bgm_03_ledger_trace",
+  "sceneKey": "parlor"
+ },
+ "tree": {
+  "drawerOn": true,
+  "maskOn": true,
+  "svg": true,
+  "gs": 76,
+  "title": "路线树状图",
+  "visited": 11
+ },
+ "treeJump": {
+  "id": "0-01",
+  "on": true,
+  "txt": "回到【第零幕｜一个抄写员的星期天 · 孔塞桑巷一百零六号 · 八月里的傍晚】并保",
+  "now": "0-01",
+  "after": {
+   "pos": 0,
+   "node": "0-01",
+   "endingOn": false,
+   "drawerOn": false
+  }
+ },
+ "maskClose": false,
+ "fs22": {
+  "fs": 22,
+  "sheetFs": "22px",
+  "overflowX": false,
+  "bodyOverflow": false
+ },
+ "mute": {
+  "muted": true,
+  "txt": "♪ 关",
+  "silent": true
+ },
+ "mobile": {
+  "win": [
+   390,
+   844
+  ],
+  "stage": [
+   390,
+   844
+  ],
+  "hud": [
+   0,
+   66
+  ],
+  "tb": [
+   10,
+   380,
+   397,
+   669
+  ],
+  "alphaShown": "flex",
+  "btns": [
+   {
+    "t": "存档",
+    "x": 178,
+    "r": 214,
+    "y": 6,
+    "vis": true
+   },
+   {
+    "t": "路线树",
+    "x": 218,
+    "r": 264,
+    "y": 6,
+    "vis": true
+   },
+   {
+    "t": "读档",
+    "x": 268,
+    "r": 303,
+    "y": 6,
+    "vis": true
+   },
+   {
+    "t": "设置",
+    "x": 307,
+    "r": 343,
+    "y": 6,
+    "vis": true
+   },
+   {
+    "t": "原文",
+    "x": 347,
+    "r": 382,
+    "y": 6,
+    "vis": true
+   },
+   {
+    "t": "♪ 开",
+    "x": 344,
+    "r": 382,
+    "y": 35,
+    "vis": true
+   }
+  ],
+  "docW": 390,
+  "docH": 844
+ },
+ "single": {
+  "ready": "complete",
+  "start": true,
+  "data": true,
+  "timing": 359,
+  "aud": 379,
+  "img": 82
+ },
+ "singleAfter": {
+  "hide": true,
+  "node": "0-01",
+  "segs": 6
+ },
+ "errors": []
+}

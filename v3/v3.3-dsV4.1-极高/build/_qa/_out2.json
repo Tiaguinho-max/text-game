@@ -1,0 +1,141 @@
+{
+ "gate1": {
+  "choices": [
+   "B再拿起眼镜看 · 镜",
+   "C翻过那幅小像看 · 小像",
+   "D把手收回来，什么都不再碰问他"
+  ],
+  "f": {
+   "lookedCount": 1,
+   "lookedTwo": false,
+   "canLook": true
+  }
+ },
+ "gate2": {
+  "lookedCount": 2,
+  "lookedTwo": true,
+  "next": "0-03c",
+  "contDisplay": "flex",
+  "btn": true
+ },
+ "afterContinue": "0-03c",
+ "flow": [
+  "A拿起那只核桃大的铜钟看 ·",
+  "B拿起那副裂了纹的眼镜看 ·",
+  "C伸手去翻那幅扣着的小像看 "
+ ],
+ "flow2": {
+  "node": "0-03La",
+  "choices": []
+ },
+ "flow3": {
+  "node": "0-03La",
+  "flags": {
+   "lookedBell": true,
+   "lookedCount": 1
+  },
+  "cast": [
+   "visitor:calm",
+   "teodoro:cold"
+  ]
+ },
+ "flow4": {
+  "node": "0-03b",
+  "cnt": 3,
+  "hasBell": false
+ },
+ "refuse": {
+  "jia4": [
+   null,
+   null,
+   null,
+   true
+  ],
+  "jia6": [
+   null,
+   null,
+   true,
+   null
+  ]
+ },
+ "d_dyn": {
+  "d01start": [
+   "priest",
+   "teodoro"
+  ],
+  "after10": [
+   "marcelo:calm",
+   "teodoro:tired"
+  ],
+  "after17": [
+   "miguel:calm",
+   "teodoro:tired"
+  ],
+  "d03start": [
+   "felisberto",
+   "teodoro"
+  ],
+  "after8": [
+   "policeman:calm",
+   "teodoro:cold"
+  ],
+  "after9": [
+   "policeman:calm",
+   "teodoro:cold"
+  ]
+ },
+ "motion": [
+  {
+   "id": "visitor",
+   "cls": "actor entering",
+   "anim": "enterUp",
+   "transform": "matrix(1, 0, 0, 1, 0, 26)"
+  },
+  {
+   "id": "teodoro",
+   "cls": "actor entering",
+   "anim": "enterUp",
+   "transform": "matrix(1, 0, 0, 1, 0, 26)"
+  }
+ ],
+ "timing": {
+  "keys": 359,
+  "first": [
+   30,
+   2570
+  ],
+  "last": [
+   19210,
+   21170
+  ],
+  "d": 21170,
+  "ok": true
+ },
+ "replay": {
+  "segs": 3,
+  "rerunBtn": "none"
+ },
+ "endingRerun": {
+  "btnRerun": "block",
+  "bar": true,
+  "txt": "回看中 · 第 1 / 2 处 · 桌子另一边 · 青衣人"
+ },
+ "rerunConfirm": true,
+ "rerunAfter": {
+  "pos": 0,
+  "node": "0-03",
+  "pick": null,
+  "choices": 3,
+  "bar": false
+ },
+ "autoConfirm": {
+  "on": true,
+  "txt": "读取自动存档会离开当前进度，确定？"
+ },
+ "audio": {
+  "audTotal": 379,
+  "noTiming": 0,
+  "sample": []
+ },
+ "errs": []
+}

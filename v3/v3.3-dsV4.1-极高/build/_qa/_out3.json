@@ -1,0 +1,80 @@
+{
+ "play": {
+  "playing": true,
+  "i": 0,
+  "key": "0-01:0",
+  "audioKey": "n_0001",
+  "t": 3.09,
+  "dur": 21.17,
+  "lit": 11,
+  "bgm": "bgm_01_attic_winter",
+  "bgmPaused": false,
+  "bgmVol": 0.5,
+  "voiceVol": 0.9,
+  "silent": false
+ },
+ "map": {
+  "d": 21170,
+  "nSpans": 8,
+  "first": [
+   30,
+   2570
+  ],
+  "last": [
+   19210,
+   21170
+  ],
+  "samples": [
+   {
+    "ms": 5,
+    "prog": 0,
+    "lit": 75
+   },
+   {
+    "ms": 400,
+    "prog": 0.146,
+    "lit": 75
+   },
+   {
+    "ms": 2520,
+    "prog": 0.98,
+    "lit": 75
+   },
+   {
+    "ms": 2590,
+    "prog": 0.493,
+    "lit": 75
+   },
+   {
+    "ms": 21140,
+    "prog": 0.998,
+    "lit": 75
+   }
+  ]
+ },
+ "after6s": {
+  "i": 0,
+  "key": "0-01:0",
+  "t": 9.1,
+  "lit": 32,
+  "past": 0,
+  "cur": 1
+ },
+ "mute": {
+  "muted": true,
+  "paused": false,
+  "unmutedColor": "rgb(236, 226, 207)",
+  "opacity": "1",
+  "stageSilent": true
+ },
+ "mobileHud": {
+  "hudH": 66,
+  "chapNameH": 15,
+  "titleH": 19,
+  "titleOneLine": true,
+  "titleText": "桌子另一边 · 青衣人",
+  "docW": 390,
+  "docH": 844
+ },
+ "errs": []
+}

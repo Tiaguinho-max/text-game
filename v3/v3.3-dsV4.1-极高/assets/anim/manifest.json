@@ -1,0 +1,1001 @@
+{
+"anim": {
+"teodoro": {
+"tired": "teodoro_tired",
+"greed": "teodoro_greed",
+"cold": "teodoro_cold",
+"shock": "teodoro_shock",
+"sad": "teodoro_sad",
+"fear": "teodoro_fear",
+"firm": "teodoro_firm",
+"angry": "teodoro_angry",
+"grief": "teodoro_grief",
+"write": "teodoro_write",
+"raise": "teodoro_raise",
+"calm": "teodoro_firm"
+},
+"visitor": {
+"calm": "visitor_calm",
+"smile": "visitor_smile",
+"cold": "visitor_cold",
+"lean": "visitor_lean",
+"point": "visitor_point",
+"flick": "visitor_flick",
+"stare": "visitor_stare"
+},
+"wife": {
+"down": "wife_down",
+"up": "wife_up",
+"calm": "wife_down",
+"cough": "wife_cough",
+"tears": "wife_tears",
+"smile": "wife_smile",
+"worry": "wife_worry"
+},
+"laozhou": {
+"sad": "laozhou_sad",
+"calm": "laozhou_sad",
+"wary": "laozhou_wary",
+"sigh": "laozhou_sigh",
+"earnest": "laozhou_earnest"
+},
+"comprador": {
+"smile": "comprador_smile",
+"calm": "comprador_smile",
+"sly": "comprador_sly",
+"cold": "comprador_cold",
+"bow": "comprador_bow"
+},
+"jinghe": {
+"calm": "jinghe_calm",
+"down": "jinghe_down",
+"turn": "jinghe_turn",
+"smile": "jinghe_smile"
+},
+"felisberto": {
+"angry": "felisberto_angry",
+"weak": "felisberto_weak",
+"calm": "felisberto_angry",
+"shout": "felisberto_shout",
+"cane": "felisberto_cane",
+"collapse": "felisberto_collapse",
+"gasp": "felisberto_gasp",
+"sneer": "felisberto_sneer"
+},
+"priest": {
+"calm": "priest_calm",
+"concern": "priest_concern",
+"hands": "priest_hands",
+"bless": "priest_bless"
+},
+"miguel": {
+"calm": "miguel_calm",
+"worried": "miguel_worried",
+"smile": "miguel_smile",
+"serious": "miguel_serious"
+},
+"ferreira": {
+"cold": "ferreira_cold",
+"calm": "ferreira_cold",
+"stern": "ferreira_stern",
+"setdown": "ferreira_setdown",
+"lean": "ferreira_lean"
+},
+"sofia": {
+"down": "sofia_down",
+"up": "sofia_up",
+"calm": "sofia_down",
+"sad": "sofia_down",
+"cry": "sofia_cry",
+"resolute": "sofia_resolute",
+"clasp": "sofia_clasp"
+},
+"marcelo": {
+"calm": "marcelo_calm",
+"sly": "marcelo_sly",
+"talk": "marcelo_calm"
+},
+"policeman": {
+"calm": "policeman_calm",
+"cold": "policeman_calm",
+"stern": "policeman_stern"
+},
+"visitor_white": {
+"calm": "visitor_white_calm",
+"cold": "visitor_white_calm",
+"smile": "visitor_white_calm",
+"point": "visitor_white_calm"
+}
+},
+"motion": {
+"tired": "sink",
+"greed": "warm",
+"cold": "still",
+"shock": "startle",
+"sad": "sink",
+"fear": "shrink",
+"firm": "firm",
+"angry": "rage",
+"grief": "sob",
+"write": "write",
+"raise": "gesture",
+"calm": "breathe",
+"smile": "warm",
+"lean": "leanback",
+"point": "gesture",
+"flick": "flick",
+"stare": "loom",
+"down": "sink",
+"up": "rise",
+"cough": "cough",
+"tears": "sob",
+"worry": "worry",
+"wary": "still",
+"sigh": "sink",
+"earnest": "whisper",
+"sly": "sly",
+"bow": "bow",
+"turn": "turn",
+"shout": "shout",
+"cane": "swing",
+"collapse": "fall",
+"gasp": "gasp",
+"sneer": "sneer",
+"concern": "leanin",
+"hands": "pray",
+"bless": "bless",
+"worried": "leanin",
+"serious": "serious",
+"stern": "loom",
+"setdown": "slam",
+"cry": "sob",
+"resolute": "firm",
+"clasp": "pray",
+"talk": "breathe"
+},
+"cue": {
+"0-01:5": {
+"teodoro": "sad"
+},
+"0-03:1": {
+"teodoro": "shock"
+},
+"0-03:3": {
+"visitor": "cold",
+"teodoro": "fear"
+},
+"0-03:4": {
+"visitor": "point"
+},
+"0-03:5": {
+"teodoro": "cold"
+},
+"0-03:7": {
+"visitor": "smile"
+},
+"0-03:8": {
+"visitor": "point"
+},
+"0-03:9": {
+"visitor": "smile"
+},
+"0-03:12": {
+"teodoro": "sad"
+},
+"0-03:13": {
+"visitor": "lean"
+},
+"0-03:15": {
+"visitor": "smile"
+},
+"0-03:16": {
+"visitor": "point"
+},
+"0-03La:1": {
+"teodoro": "cold"
+},
+"0-03Lc:0": {
+"visitor": "stare"
+},
+"0-03Lc:1": {
+"visitor": "cold"
+},
+"0-03b:0": {
+"visitor": "cold"
+},
+"0-03b:1": {
+"visitor": "lean"
+},
+"0-03c:0": {
+"visitor": "point"
+},
+"0-03c:1": {
+"visitor": "point"
+},
+"0-03q1:0": {
+"visitor": "point"
+},
+"0-03q1:2": {
+"visitor": "smile"
+},
+"0-03q2:1": {
+"visitor": "smile"
+},
+"0-03q2:2": {
+"visitor": "cold"
+},
+"0-03q3:0": {
+"visitor": "cold"
+},
+"0-03q3:1": {
+"visitor": "point"
+},
+"0-03q3:3": {
+"visitor": "cold"
+},
+"0-03d:1": {
+"teodoro": "fear"
+},
+"0-03d:2": {
+"visitor": "point"
+},
+"甲1:0": {
+"teodoro": "cold",
+"_sfx": "wax_seal"
+},
+"甲1:1": {
+"_scene": "beijing",
+"_exit": "teodoro",
+"_fx": "curtain",
+"_sfx": "bell_distant"
+},
+"甲1:2": {
+"_scene": "table",
+"_enter": [
+"teodoro",
+"right",
+"tired"
+]
+},
+"甲1:3": {
+"teodoro": "sad"
+},
+"甲1:5": {
+"teodoro": "cold"
+},
+"甲1b:3": {
+"teodoro": "cold"
+},
+"甲1b:4": {
+"teodoro": "shock"
+},
+"甲2:1": {
+"visitor_white": "point"
+},
+"甲2:2": {
+"teodoro": "fear"
+},
+"甲2:3": {
+"visitor_white": "calm"
+},
+"甲2b:1": {
+"teodoro": "sad"
+},
+"甲2b:2": {
+"teodoro": "write"
+},
+"甲2b:3": {
+"teodoro": "write"
+},
+"甲2b:o0:0": {
+"teodoro": "write"
+},
+"甲2b:o1:0": {
+"teodoro": "cold"
+},
+"甲2b:o2:0": {
+"teodoro": "shock"
+},
+"甲3:0": {
+"wife": "down",
+"teodoro": "tired"
+},
+"甲3:1": {
+"wife": "up"
+},
+"甲3:2": {
+"wife": "down"
+},
+"甲3:4": {
+"teodoro": "cold"
+},
+"甲3:o0:0": {
+"wife": "tears"
+},
+"甲3:o1:0": {
+"wife": "smile"
+},
+"甲3:o2:0": {
+"wife": "worry"
+},
+"甲4:0": {
+"laozhou": "sad"
+},
+"甲4:1": {
+"laozhou": "earnest"
+},
+"甲4:2": {
+"laozhou": "sigh"
+},
+"甲4:3": {
+"teodoro": "sad"
+},
+"甲4:o0:0": {
+"laozhou": "sigh"
+},
+"甲4:o1:0": {
+"laozhou": "sigh"
+},
+"甲4:o2:0": {
+"laozhou": "wary"
+},
+"甲4:o3:0": {
+"laozhou": "sad"
+},
+"甲5:0": {
+"comprador": "sly"
+},
+"甲5:1": {
+"comprador": "sly"
+},
+"甲5:2": {
+"comprador": "cold",
+"_sfx": "stamp"
+},
+"甲5:o0:0": {
+"comprador": "smile"
+},
+"甲5:o1:0": {
+"comprador": "cold"
+},
+"甲6:0": {
+"teodoro": "sad"
+},
+"甲6:1": {
+"jinghe": "down"
+},
+"甲6:2": {
+"jinghe": "calm"
+},
+"甲6:o0:0": {
+"jinghe": "smile"
+},
+"甲6:o1:0": {
+"jinghe": "down"
+},
+"甲6:o2:0": {
+"jinghe": "turn"
+},
+"甲6:o3:0": {
+"jinghe": "turn"
+},
+"甲7:0": {
+"teodoro": "sad"
+},
+"甲7:3": {
+"teodoro": "shock"
+},
+"甲7:4": {
+"teodoro": "shock"
+},
+"甲7:o0:0": {
+"teodoro": "sad"
+},
+"甲7:o1:0": {
+"teodoro": "cold"
+},
+"甲8:0": {
+"teodoro": "tired",
+"visitor": "cold",
+"_sfx": "wind"
+},
+"甲8:1": {
+"visitor": "stare"
+},
+"甲8:2": {
+"teodoro": "fear"
+},
+"甲8:3": {
+"teodoro": "greed"
+},
+"乙1:0": {
+"teodoro": "cold",
+"_sfx": "glass_clink"
+},
+"乙1:1": {
+"teodoro": "fear"
+},
+"乙1:2": {
+"teodoro": "shock"
+},
+"乙1:3": {
+"teodoro": "fear"
+},
+"乙2:2": {
+"teodoro": "greed"
+},
+"乙2:o0:0": {
+"teodoro": "greed"
+},
+"乙2:o1:0": {
+"teodoro": "cold"
+},
+"乙3:1": {
+"teodoro": "shock"
+},
+"乙3:2": {
+"teodoro": "cold"
+},
+"乙3:3": {
+"teodoro": "cold"
+},
+"乙4:2": {
+"_sfx": "bell_single"
+},
+"丙1:2": {
+"teodoro": "sad"
+},
+"丙1:3": {
+"teodoro": "shock"
+},
+"丙1:o0:0": {
+"teodoro": "greed"
+},
+"丙1:o1:0": {
+"teodoro": "cold"
+},
+"丙2:0": {
+"teodoro": "tired"
+},
+"丙2:1": {
+"teodoro": "cold"
+},
+"丙2:2": {
+"teodoro": "shock"
+},
+"丙2:3": {
+"teodoro": "sad"
+},
+"C-01:0": {
+"teodoro": "shock"
+},
+"C-01:1": {
+"teodoro": "shock"
+},
+"C-01:3": {
+"teodoro": "shock"
+},
+"C-01:4": {
+"teodoro": "sad"
+},
+"C-01:5": {
+"teodoro": "cold"
+},
+"C-01:6": {
+"priest": "hands"
+},
+"C-01:7": {
+"priest": "bless"
+},
+"C-01B:0": {
+"priest": "calm",
+"teodoro": "tired"
+},
+"C-01B:1": {
+"teodoro": "sad"
+},
+"C-01B:2": {
+"priest": "bless"
+},
+"C-01B:3": {
+"teodoro": "cold"
+},
+"C-02:1": {
+"felisberto": "angry"
+},
+"C-02:2": {
+"felisberto": "shout"
+},
+"C-02:3": {
+"felisberto": "shout"
+},
+"C-02:4": {
+"felisberto": "sneer"
+},
+"C-02:5": {
+"felisberto": "cane"
+},
+"C-03A:0": {
+"felisberto": "shout"
+},
+"C-03A:1": {
+"felisberto": "cane"
+},
+"C-03A:3": {
+"felisberto": "cane",
+"teodoro": "fear"
+},
+"C-03A:4": {
+"teodoro": "sad"
+},
+"C-03B:0": {
+"teodoro": "firm",
+"felisberto": "angry"
+},
+"C-03B:1": {
+"felisberto": "gasp"
+},
+"C-03B:4": {
+"felisberto": "cane",
+"teodoro": "firm"
+},
+"C-04:0": {
+"teodoro": "sad",
+"felisberto": "weak"
+},
+"C-04:1": {
+"teodoro": "firm"
+},
+"C-04:2": {
+"felisberto": "weak"
+},
+"C-04:3": {
+"teodoro": "cold",
+"felisberto": "weak"
+},
+"C-04:5": {
+"teodoro": "sad"
+},
+"C-04B:0": {
+"teodoro": "firm"
+},
+"C-04B:2": {
+"teodoro": "cold"
+},
+"C-04B:3": {
+"teodoro": "sad"
+},
+"C-05:0": {
+"felisberto": "angry",
+"teodoro": "cold"
+},
+"C-05:1": {
+"felisberto": "shout"
+},
+"C-05:2": {
+"felisberto": "cane",
+"teodoro": "fear"
+},
+"C-05:3": {
+"felisberto": "cane",
+"teodoro": "fear"
+},
+"C-06:0": {
+"teodoro": "shock"
+},
+"C-06:1": {
+"teodoro": "fear"
+},
+"C-06:2": {
+"teodoro": "shock"
+},
+"C-06:3": {
+"teodoro": "sad"
+},
+"C-06:o0:0": {
+"teodoro": "cold"
+},
+"C-06:o1:0": {
+"teodoro": "cold"
+},
+"C-07:0": {
+"priest": "concern",
+"teodoro": "tired"
+},
+"C-07:1": {
+"teodoro": "shock"
+},
+"C-07:2": {
+"teodoro": "cold"
+},
+"C-07:3": {
+"teodoro": "sad"
+},
+"C-07:4": {
+"teodoro": "fear"
+},
+"C-08:0": {
+"teodoro": "firm"
+},
+"C-08:1": {
+"teodoro": "firm"
+},
+"C-08:2": {
+"teodoro": "sad"
+},
+"C-08:3": {
+"teodoro": "cold"
+},
+"C-09:0": {
+"teodoro": "greed",
+"_sfx": "stamp"
+},
+"C-09:1": {
+"teodoro": "cold"
+},
+"C-09:2": {
+"teodoro": "cold"
+},
+"C-09:3": {
+"teodoro": "greed"
+},
+"C-10:0": {
+"priest": "bless",
+"teodoro": "calm"
+},
+"C-10:1": {
+"teodoro": "cold"
+},
+"C-10:2": {
+"teodoro": "fear"
+},
+"C-10:3": {
+"priest": "hands"
+},
+"D-01:0": {
+"priest": "calm",
+"teodoro": "tired"
+},
+"D-01:2": {
+"priest": "concern"
+},
+"D-01:4": {
+"priest": "concern"
+},
+"D-01:7": {
+"teodoro": "greed"
+},
+"D-01:8": {
+"priest": "concern"
+},
+"D-01:9": {
+"priest": "calm"
+},
+"D-01:10": {
+"teodoro": "sad",
+"_exit": "priest",
+"_enter": [
+"marcelo",
+"left",
+"calm"
+]
+},
+"D-01:11": {
+"marcelo": "calm"
+},
+"D-01:13": {
+"marcelo": "sly"
+},
+"D-01:17": {
+"teodoro": "shock",
+"_exit": "marcelo",
+"_enter": [
+"miguel",
+"left",
+"calm"
+]
+},
+"D-01:14": {
+"teodoro": "cold"
+},
+"D-01:16": {
+"teodoro": "greed"
+},
+"D-01:19": {
+"teodoro": "cold"
+},
+"D-02:0": {
+"teodoro": "cold"
+},
+"D-02:2": {
+"teodoro": "cold"
+},
+"D-02:3": {
+"teodoro": "fear"
+},
+"D-02:4": {
+"teodoro": "firm"
+},
+"D-02B:0": {
+"teodoro": "firm"
+},
+"D-02B:1": {
+"teodoro": "write"
+},
+"D-02B:2": {
+"teodoro": "sad"
+},
+"D-02B:3": {
+"teodoro": "sad"
+},
+"D-02B:4": {
+"teodoro": "firm"
+},
+"D-03:0": {
+"teodoro": "cold",
+"felisberto": "angry"
+},
+"D-03:1": {
+"felisberto": "shout"
+},
+"D-03:2": {
+"teodoro": "cold"
+},
+"D-03:3": {
+"felisberto": "shout"
+},
+"D-03:4": {
+"teodoro": "angry"
+},
+"D-03:5": {
+"felisberto": "cane",
+"teodoro": "fear"
+},
+"D-03:6": {
+"felisberto": "collapse",
+"teodoro": "angry"
+},
+"D-03:7": {
+"teodoro": "cold",
+"_fx": "heartbeat"
+},
+"D-03:8": {
+"teodoro": "cold",
+"_exit": "felisberto",
+"_enter": [
+"policeman",
+"left",
+"calm"
+]
+},
+"D-03:9": {
+"policeman": "calm"
+},
+"D-03:10": {
+"teodoro": "cold"
+},
+"D-03:13": {
+"teodoro": "sad"
+},
+"D-04:0": {
+"teodoro": "shock",
+"miguel": "calm"
+},
+"D-04:1": {
+"teodoro": "fear"
+},
+"D-04:2": {
+"miguel": "worried"
+},
+"D-04:3": {
+"teodoro": "sad"
+},
+"D-04:4": {
+"miguel": "serious"
+},
+"D-04:6": {
+"miguel": "worried"
+},
+"D-04:7": {
+"teodoro": "sad"
+},
+"D-04:8": {
+"teodoro": "sad"
+},
+"D-04:o1:0": {
+"teodoro": "sad"
+},
+"D-05:0": {
+"ferreira": "setdown",
+"teodoro": "tired"
+},
+"D-05:1": {
+"ferreira": "stern"
+},
+"D-05:3": {
+"ferreira": "stern"
+},
+"D-05:4": {
+"teodoro": "cold"
+},
+"D-05:5": {
+"ferreira": "calm"
+},
+"D-05:6": {
+"teodoro": "cold"
+},
+"D-05:7": {
+"ferreira": "stern"
+},
+"D-05:8": {
+"teodoro": "cold"
+},
+"D-05:9": {
+"ferreira": "stern"
+},
+"D-05:10": {
+"ferreira": "lean"
+},
+"D-05:11": {
+"teodoro": "shock"
+},
+"D-05:12": {
+"teodoro": "shock"
+},
+"D-05:13": {
+"teodoro": "sad"
+},
+"D-05:o0:0": {
+"teodoro": "cold"
+},
+"D-05:o1:0": {
+"teodoro": "write"
+},
+"D-05:o2:0": {
+"teodoro": "fear"
+},
+"D-06:0": {
+"sofia": "down",
+"teodoro": "tired"
+},
+"D-06:1": {
+"sofia": "up"
+},
+"D-06:2": {
+"teodoro": "cold"
+},
+"D-06:3": {
+"sofia": "down"
+},
+"D-06:4": {
+"teodoro": "cold"
+},
+"D-06:5": {
+"sofia": "down"
+},
+"D-06:6": {
+"teodoro": "shock"
+},
+"D-06:7": {
+"sofia": "cry"
+},
+"D-06:8": {
+"teodoro": "shock"
+},
+"D-06:9": {
+"sofia": "cry"
+},
+"D-06:10": {
+"sofia": "down",
+"teodoro": "sad"
+},
+"D-06:11": {
+"sofia": "up"
+},
+"D-06B:0": {
+"teodoro": "firm",
+"sofia": "clasp"
+},
+"D-06B:1": {
+"sofia": "clasp"
+},
+"D-06B:2": {
+"teodoro": "sad"
+},
+"D-06B:3": {
+"sofia": "resolute"
+},
+"D-06B:4": {
+"teodoro": "sad"
+},
+"D-06B:5": {
+"sofia": "clasp"
+},
+"D-06B:6": {
+"sofia": "cry"
+},
+"D-06B:7": {
+"sofia": "cry"
+},
+"D-06B:8": {
+"sofia": "cry",
+"teodoro": "sad"
+},
+"D-06C:0": {
+"teodoro": "firm",
+"sofia": "clasp"
+},
+"D-06C:1": {
+"sofia": "clasp"
+},
+"D-06C:2": {
+"teodoro": "sad"
+},
+"D-06C:3": {
+"sofia": "cry"
+},
+"D-06C:4": {
+"teodoro": "sad"
+},
+"D-06C:5": {
+"sofia": "cry"
+},
+"D-06C:6": {
+"teodoro": "cold"
+},
+"D-06C:7": {
+"sofia": "resolute"
+},
+"D-07:0": {
+"teodoro": "tired"
+},
+"D-07:1": {
+"teodoro": "sad"
+},
+"D-07:2": {
+"teodoro": "sad"
+},
+"D-07:4": {
+"teodoro": "cold"
+},
+"D-07:5": {
+"teodoro": "sad"
+},
+"D-07B:0": {
+"teodoro": "tired",
+"policeman": "calm"
+},
+"D-07B:1": {
+"teodoro": "firm"
+},
+"D-07B:3": {
+"teodoro": "firm"
+},
+"D-07B:4": {
+"policeman": "stern"
+},
+"D-07B:5": {
+"teodoro": "sad"
+},
+"隐-1n:0": {
+"teodoro": "cold",
+"visitor": "smile"
+},
+"隐-1n:1": {
+"visitor": "lean"
+},
+"隐-1n:2": {
+"visitor": "point"
+},
+"隐-1n:3": {
+"teodoro": "shock",
+"_sfx": "bell_single"
+},
+"隐-1n:4": {
+"teodoro": "shock"
+},
+"隐-1n:5": {
+"teodoro": "cold"
+}
+}
+}
