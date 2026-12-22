@@ -1,0 +1,59 @@
+{
+  "teodoro": {
+    "calm": "teodoro_calm",
+    "shock": "teodoro_shock",
+    "cold": "teodoro_cold"
+  },
+  "visitor": {
+    "calm": "visitor_calm",
+    "smile": "visitor_smile"
+  },
+  "candida": {
+    "calm": "candida_calm",
+    "sad": "candida_sad"
+  },
+  "jinghe": {
+    "calm": "jinghe_calm",
+    "warm": "jinghe_warm"
+  },
+  "felisberto": {
+    "angry": "felisberto_angry",
+    "weak": "felisberto_weak",
+    "calm": "felisberto_angry"
+  },
+  "ines": {
+    "calm": "ines_calm",
+    "warm": "ines_warm"
+  },
+  "dixinfu": {
+    "calm": "dixinfu_calm",
+    "warm": "dixinfu_warm"
+  },
+  "sato": {
+    "calm": "sato_calm"
+  },
+  "gabriel": {
+    "worry": "gabriel_worry",
+    "calm": "gabriel_worry"
+  },
+  "coseiro": {
+    "calm": "coseiro_calm"
+  },
+  "ferreira": {
+    "calm": "ferreira_calm"
+  },
+  "priest": {
+    "calm": "priest_calm"
+  },
+  "cabrita": {
+    "sly": "cabrita_sly",
+    "calm": "cabrita_sly"
+  },
+  "joao": {
+    "calm": "joao_calm"
+  },
+  "silvestre": {
+    "bow": "silvestre_bow",
+    "calm": "silvestre_bow"
+  }
+}
