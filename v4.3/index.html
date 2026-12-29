@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>满大人的铃</title>
+<meta name="description" content="《满大人的铃》——根据《满大人》《男看护》《罪与罚》《续黄粱》《道林·格雷的画像》五部文学名著合编的配音互动文学游戏。">
+<meta property="og:title" content="满大人的铃">
+<meta property="og:description" content="一个抄写员的星期天，和五条通往不同命运的路。">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#1e1510">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 48' fill='none' stroke='%23d4a96a' stroke-width='2.4' stroke-linecap='round'%3E%3Crect width='44' height='48' rx='8' fill='%231b2622' stroke='none'/%3E%3Ccircle cx='22' cy='8' r='3'/%3E%3Cpath d='M8 34c3-5 4-11 5-16 1-5 4-8 9-8s8 3 9 8c1 5 2 11 5 16z'/%3E%3Cellipse cx='22' cy='34' rx='14' ry='3.5'/%3E%3Ccircle cx='22' cy='39' r='2.5' fill='%23d4a96a'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="bootLoader" role="status" aria-live="polite"><span>正在展开书页…</span></div>
+
+<main id="home">
+  <section>
+    <small>O MANDARIM　·　五线合编</small>
+    <h1>满大人的铃</h1>
+    <p>一个抄写员的星期天，和五条通往不同命运的路</p>
+    <div class="home-actions">
+      <button type="button" class="primary" onclick="guide(true)">开始游戏</button>
+      <button type="button" id="resume" onclick="restore(read('auto'))">继续游戏</button>
+      <button type="button" onclick="slots()">读取存档</button>
+      <button type="button" onclick="settings()">设置</button>
+      <button type="button" onclick="gallery()">结局图鉴</button>
+      <button type="button" onclick="books(true)">名著与作品介绍</button>
+    </div>
+  </section>
+</main>
+
+<div id="game" hidden>
+  <div id="world" onclick="forward()"><div id="scene"></div></div>
+  <section id="illustration">
+    <div id="cast"></div>
+    <nav aria-label="主导航">
+      <button type="button" onclick="books(false)">名著原文</button>
+      <button type="button" onclick="gallery()">结局图鉴</button>
+      <button type="button" onclick="slots()">存读档</button>
+      <button type="button" onclick="settings()">设置</button>
+      <button type="button" onclick="menu()">首页</button>
+    </nav>
+  </section>
+  <article>
+    <strong id="chapter"></strong>
+    <div id="readingBody">
+      <div id="readingWheel" aria-label="剧情阅读区">
+        <div id="readingLayers" aria-live="polite"></div>
+      </div>
+      <section id="decision" hidden>
+        <p id="question"></p>
+        <div id="options"></div>
+      </section>
+    </div>
+    <footer>
+      <button type="button" id="previous" onclick="back()">‹ 上一段</button>
+      <div id="speech">
+        <button type="button" id="pauseBtn" onclick="pauseVoice()">暂停</button>
+        <button type="button" onclick="speak(0)">重播</button>
+        <button type="button" onclick="stopVoice()">跳过配音</button>
+      </div>
+      <button type="button" id="next" class="primary" onclick="forward()">继续 ›</button>
+    </footer>
+  </article>
+</div>
+
+<div hidden id="notice" role="status"></div>
+
+<dialog id="earned" aria-labelledby="earnedTitle" oncancel="event.preventDefault()">
+  <small>达成结局</small>
+  <strong id="earnedTitle"></strong>
+  <div class="earned-actions">
+    <button type="button" class="earned-primary" onclick="endingAction('detail')">查看结局详情</button>
+    <button type="button" onclick="endingAction('gallery')">查看结局图鉴</button>
+    <button type="button" onclick="endingAction('journey')">回顾本次旅程</button>
+    <button type="button" onclick="endingAction('save')">读取存档</button>
+    <button type="button" onclick="endingAction('home')">返回首页</button>
+  </div>
+</dialog>
+
+<canvas id="dust"></canvas>
+
+<dialog id="modal">
+  <div class="modal-scroll" id="modalScroll" tabindex="-1">
+    <button type="button" class="modal-close" onclick="modal.close()">关闭 ×</button>
+    <section id="panel"></section>
+  </div>
+</dialog>
+
+<dialog id="promptDialog" aria-labelledby="promptTitle">
+  <div class="prompt-inner">
+    <h3 id="promptTitle"></h3>
+    <p id="promptBody"></p>
+    <div class="prompt-actions" id="promptActions"></div>
+  </div>
+</dialog>
+
+<script src="js/data-story.js"></script>
+<script src="js/data-audio.js"></script>
+<script src="js/data-stage.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
