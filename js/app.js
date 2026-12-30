@@ -1,5 +1,5 @@
-// 《满大人的铃》 V4.4 引擎（Seed-Audio 1.5 全量重制声景版）
-// - 全量接入 413 条动态语速对白配音 + 15 首原声 BGM/结局短曲 + 20 条音效/环境音
+// 《凡夫俗子》 V4.7 引擎（首页重塑、全量统一“钟”与页脚防跳动版）
+// - 全量接入 409 条动态语速对白配音 + 15 首原声 BGM/结局短曲 + 20 条音效/环境音
 // - Web Audio 三级 GainNode 混音器（masterGain × duckGain × fadeGain）+ 双 Audio 兜底
 // - 显式 AUDIO_CONFIG（home / archive / bgm / byNode / endingTone / endingSting / sfx / blockSfx）
 // - 舞台演出精修（pose 温和回退、cue.temp 生效）
@@ -8,10 +8,14 @@
 
 const el = id => document.getElementById(id);
 const home = el('home');
+const homeCard = el('homeCard');
+const homeEnterHint = el('homeEnterHint');
+const prologue = el('prologue');
 const game = el('game');
 const world = el('world');
 const scene = el('scene');
 const cast = el('cast');
+const offstageTag = el('offstageTag');
 const chapter = el('chapter');
 const options = el('options');
 const speech = el('speech');
@@ -23,23 +27,35 @@ const resume = el('resume');
 const dust = el('dust');
 
 // Safe storage wrapper with in-memory fallback (never crashes in private mode / iframes)
+function isPlainObject(v) {
+  return !!v && typeof v === 'object' && !Array.isArray(v);
+}
 const memoryStore = new Map();
 let storageWarned = false;
 function read(k) {
   const key = 'bell1.' + k;
+  if (memoryStore.has(key)) {
+    try {
+      return JSON.parse(memoryStore.get(key));
+    } catch {
+      return null;
+    }
+  }
   try {
     const raw = localStorage.getItem(key);
     return raw ? JSON.parse(raw) : null;
   } catch {
-    return memoryStore.has(key) ? memoryStore.get(key) : null;
+    return null;
   }
 }
 function save(k, v) {
   const key = 'bell1.' + k;
+  const serialized = JSON.stringify(v);
   try {
-    localStorage.setItem(key, JSON.stringify(v));
+    localStorage.setItem(key, serialized);
+    memoryStore.delete(key);
   } catch {
-    memoryStore.set(key, v);
+    memoryStore.set(key, serialized);
     if (!storageWarned && typeof announce === 'function') {
       storageWarned = true;
       announce('无法写入本地存储，本局进度暂存于内存');
@@ -51,9 +67,6 @@ function save(k, v) {
 function asset(p) {
   if (!p) return '';
   if (p.startsWith('assets/')) return p;
-  if (/^m[0-5]\.wav$/.test(p)) return 'assets/audio/bgm/' + p;
-  if (p === 'm6.wav') return 'assets/audio/sfx/' + p;
-  if (p === 'cover.png') return 'assets/images/cover.webp';
   return 'assets/images/' + p;
 }
 
@@ -72,28 +85,144 @@ const defaults = {
   reduced: false,
   mute: false
 };
-const opt = { ...defaults, ...read('ink-options') };
+const optRanges = {
+  font: [16, 38],
+  line: [1.3, 2.8],
+  spacing: [0, 0.2],
+  reveal: [1, 5],
+  roll: [1, 5],
+  alpha: [20, 95],
+  music: [0, 100],
+  voice: [0, 100],
+  voiceRate: [0.8, 1.3],
+  fx: [0, 100]
+};
+function normalizeOptions(raw) {
+  const result = { ...defaults };
+  if (!isPlainObject(raw)) return result;
+  for (const key of Object.keys(defaults)) {
+    if (!Object.hasOwn(raw, key)) continue;
+    const defVal = defaults[key];
+    const val = raw[key];
+    if (typeof defVal === 'boolean') {
+      if (typeof val === 'boolean') result[key] = val;
+    } else if (typeof defVal === 'number') {
+      if (typeof val === 'number' && Number.isFinite(val)) {
+        const range = optRanges[key];
+        result[key] = range ? Math.min(range[1], Math.max(range[0], val)) : val;
+      }
+    }
+  }
+  return result;
+}
+const opt = normalizeOptions(read('ink-options'));
 
 // ---------- Stage Portrait Performance ----------
 const stageImages = new Map();
+const failedArt = new Set();
 const activePlayers = new Map();
 const envelopes = new Map();
 let shot = null;
 let stageLoop = 0;
 let lastDraw = 0;
+let stageDirty = false;
 
 function artImage(src) {
   if (!stageImages.has(src)) {
     const img = new Image();
+    img.onload = () => ensureStageTick();
+    img.onerror = () => { failedArt.add(src); ensureStageTick(); };
     img.src = src;
     stageImages.set(src, img);
   }
   return stageImages.get(src);
 }
+function isArtSettled(src) {
+  if (failedArt.has(src)) return true;
+  const img = artImage(src);
+  return img.complete && img.naturalWidth > 0;
+}
+function ensureStageTick() {
+  if (!stageLoop && shot && activePlayers.size && !document.hidden && !game.hidden && !modal.open) {
+    stageLoop = requestAnimationFrame(stageTick);
+  }
+}
+const offstageSpeaker = {
+  15: '马尔克斯太太', 18: '车夫', 24: '管门仆人', 29: '黑衣老妇人', 502: '侍者',
+  56: '抱孩子的女人', 57: '老匠人', 58: '卡米洛夫将军', 60: '卡米洛夫将军',
+  74: '侍者', 76: '侍者', 77: '侍者', 79: '众人', 80: '织匠的妻子',
+  81: '排字工人', 84: '小女佣', 89: '法官', 90: '法官', 94: '织匠的妻子',
+  95: '织匠的妻子', 104: '马尔克斯太太', 105: '马尔克斯太太', 106: '马尔克斯太太',
+  107: '马尔克斯太太', 108: '后排男人', 121: '女主人', 122: '女主人', 123: '女主人',
+  132: '乐谱老板', 133: '邮局职员', 513: '学徒', 164: '老板', 167: '年轻抄写员',
+  168: '年轻抄写员', 172: '排字工人', 175: '楼下房客', 189: '厨娘', 190: '洗衣妇',
+  191: '厨娘', 192: '洗衣妇', 194: '洗衣妇', 195: '姑娘的母亲', 244: '警员',
+  253: '隔床老人', 255: '隔床老人', 258: '隔床老人', 260: '隔床老人', 262: '隔床老人',
+  280: '小姑娘', 286: '书记员', 299: '马尔克斯太太', 302: '小厮', 304: '小厮',
+  523: '小厮', 524: '小厮', 310: '账房先生', 312: '账房先生', 525: '账房先生',
+  314: '账房先生', 315: '文书', 317: '文书', 318: '电报局伙计', 893: '电报局伙计',
+  322: '小厮', 333: '老匠人', 334: '老匠人', 336: '老匠人', 338: '老匠人',
+  529: '小厮', 530: '小厮', 403: '马尔克斯太太', 415: '新门房', 538: '小姑娘',
+  428: '马尔克斯太太'
+};
+const SCENE_OVERRIDES = {
+  // 显式节点级场景覆盖（优先于旧存档缓存与正则默认匹配）
+  'A-01乙': 0, 'A-02': 0, 'A-02乙': 0, 'A-05戊': 2,
+  'A-08': 9, 'A-09甲': 9, 'A-09乙': 9, 'A-09丙': 9, 'A-09丁': 13, 'A-09戊': 9,
+  'A-11甲': 9, 'A-11乙': 9, 'A-11丙': 9,
+  'A-12甲': 9, 'A-12乙': 9, 'A-12丙': 9, 'A-12丁': 9, 'A-12戊': 9,
+  'A-13': 14, 'A-13甲': 14, 'A-13乙': 14,
+  'C-01乙': 6,
+  'C-05': 0, 'C-05乙': 0, 'C-05丙': 0, 'C-06': 7,
+  'C-11': 2, 'C-11乙': 2, '结局二': 2,
+  'C-12': 8, 'C-13': 8, 'C-13乙': 8, 'C-13丙': 8, 'C-14': 8, '结局五': 8, '结局七': 8,
+  'D-04丙': 9, 'D-08': 10,
+  'E-16': 4, 'E-17': 4
+};
+const BLOCK_SCENE_OVERRIDES = {
+  // 显式段落级场景覆盖（按 rawBlockRef 原始段号索引，不受条件段落影响）
+  'A-01甲#1': 1, 'A-01甲#2': 1, 'A-01甲#3': 1, 'A-01甲#4': 1, 'A-01甲#5': 1,
+  'A-02甲#0': 1, 'A-02甲#1': 1, 'A-02甲#2': 1, 'A-02甲#3': 1, 'A-02甲#5': 1,
+  'A-06#2': 3, 'A-06#3': 3, 'A-06#4': 3,
+  'A-07甲#5': 3,
+  'A-07乙#6': 4, 'A-07乙#7': 4,
+  'A-07丙#1': 4,
+  'A-07丁#0': 4, 'A-07丁#2': 1, 'A-07丁#3': 1, 'A-07丁#4': 1,
+  '结局甲-2#2': 2, '结局甲-2#3': 2,
+  '结局甲-3#3': 3,
+  'B-01#7': 0,
+  'B-01B#2': 7, 'B-01B#3': 7, 'B-01B#4': 7, 'B-01B#5': 7,
+  'C-02#1': 6, 'C-10#1': 6,
+  'D-02#7': 9, 'D-02甲#1': 9, 'D-03#7': 9, 'D-04甲#7': 9,
+  'D-06#0': 9, 'D-06甲#1': 9, 'D-06丙#4': 9,
+  'D-07甲#6': 9, 'D-07乙#0': 9, 'D-08甲#4': 9,
+  'D-09乙#5': 9, 'D-09丙#2': 9, 'D-09丁#2': 9,
+  'D-13#0': 0, 'D-13#1': 0, 'D-13#2': 0, 'D-13#3': 0, 'D-13#4': 0, 'D-13#5': 0, 'D-13#6': 0,
+  '结局D-4#2': 9, '结局D-4#4': 0, '结局D-4#5': 0, '结局D-4#6': 0,
+  '结局D-5#0': 0, '结局D-5#1': 0, '结局D-5#2': 0,
+  '结局D-6#0': 0, '结局D-6#1': 0, '结局D-6#2': 0, '结局D-6#3': 0, '结局D-6#4': 0, '结局D-6#5': 0, '结局D-6#7': 0,
+  '结局D-7#0': 0, '结局D-7#1': 0, '结局D-7#3': 0, '结局D-7#4': 0, '结局D-7#5': 0, '结局D-7#7': 0, '结局D-7#8': 0,
+  '结局D-8#0': 0, '结局D-8#1': 0, '结局D-8#2': 0, '结局D-8#3': 0, '结局D-8#4': 0, '结局D-8#5': 0,
+  'E-02丙#4': 0,
+  'E-03#1': 4, 'E-03#2': 4, 'E-03#3': 4, 'E-03#4': 4, 'E-03#5': 4,
+  'E-05乙#1': 11, 'E-06#5': 11, 'E-07乙#3': 2, 'E-09#2': 11, 'E-10乙#0': 0, 'E-15#4': 11
+};
+function updateOffstageTag(label = '') {
+  if (!offstageTag) return;
+  if (label) {
+    offstageTag.textContent = label;
+    offstageTag.hidden = false;
+  } else {
+    offstageTag.hidden = true;
+    offstageTag.textContent = '';
+  }
+}
 function warmPose(key) {
   if (!portraits[key]) return;
   artImage(portraits[key].src);
-  for (const patch of Object.values(patches[key])) artImage(patch[4]);
+  const p = patches[key];
+  if (p?.arm) artImage(p.arm[4]);
+  if (p?.brow) artImage(p.brow[4]);
 }
 function pose(actor, mood, gesture) {
   const prefix = players[actor][0];
@@ -132,33 +261,44 @@ function clearStage() {
   shot = null;
   activePlayers.clear();
   cast.replaceChildren();
+  updateOffstageTag('');
 }
 function cutPerformance() {
   if (!shot) return;
   shot.tempUntil = 0;
+  stageDirty = true;
   for (const item of activePlayers.values()) {
     item.key = '';
+    item.glow = 0;
+    item.fig.style.setProperty('--voice-glow', '0');
     item.fig.classList.remove('speaks');
   }
+  updateOffstageTag('');
 }
-function performParagraph(state, index, live) {
+function rawBlockRef(state, index) {
   const id = state.id;
   const originalId = (id === bookId || id === guestId) ? '序' : id;
   const block = state.page.blocks[index];
   const raw = originalId === '序' ? originalOpening : nodes[id].blocks;
-  const pos = raw.findIndex(b => b.text === block.text && b.kind === block.kind);
+  const pos = block ? raw.findIndex(b => b.text === block.text && b.kind === block.kind) : -1;
+  return { originalId, pos };
+}
+function performParagraph(state, index, live) {
+  const id = state.id;
+  const block = state.page.blocks[index];
+  const { originalId, pos } = rawBlockRef(state, index);
   const sheet = direction[originalId];
   const cue = sheet?.[pos] || { actors: '', mood: 'calm', gesture: 'rest' };
   if (shot?.state === state && shot.index === index) return;
   const now = performance.now();
   cast.style.setProperty('--warmth', [0, 4, 7, 9, 10].includes(place) ? '.10' : '.025');
   cast.style.setProperty('--illumination', [0, 5, 7].includes(place) ? '.93' : '1.01');
-  shot = { state, index, cue, at: now, tempUntil: live && cue.temp ? now + Math.min(6500, Math.max(900, block.text.length * 130)) : 0 };
+  shot = { state, index, cue, at: now, tempUntil: cue.temp ? now + Math.min(6500, Math.max(900, block.text.length * 130)) : 0 };
   for (const [actor, item] of activePlayers) {
     if (cue.actors.includes(actor)) continue;
     activePlayers.delete(actor);
     item.fig.classList.remove('speaks');
-    if (live && !opt.reduced) {
+    if (live && !isStill()) {
       item.fig.classList.add('exits');
       setTimeout(() => item.fig.remove(), 240);
     } else {
@@ -189,7 +329,8 @@ function performParagraph(state, index, live) {
     }
     Object.assign(item, { pose: key, key: '', mood, gesture, actor });
     item.fig.dataset.actor = actor;
-    item.fig.classList.toggle('vision', !!cue.vision && actor !== 't');
+    const isVision = typeof cue.vision === 'string' ? cue.vision.includes(actor) : (!!cue.vision && actor !== 't');
+    item.fig.classList.toggle('vision', isVision);
     item.caption.textContent = stageLabel(actor, id, index);
     // Keep 2-portrait composition safely framed inside #illustration with no edge clipping
     const xPct = figCount === 1 ? 50 : (figCount === 2 ? (slot === 0 ? 27 : 73) : ((slot + 0.5) * 100 / figCount));
@@ -201,7 +342,7 @@ function performParagraph(state, index, live) {
   if (sheet?.[pos + 1]) {
     for (const actor of sheet[pos + 1].actors) warmPose(pose(actor, 'calm', 'rest'));
   }
-  if (!stageLoop) stageLoop = requestAnimationFrame(stageTick);
+  ensureStageTick();
 }
 function patchFrame(ctx, patch, k) {
   if (!k) return;
@@ -211,34 +352,36 @@ function patchFrame(ctx, patch, k) {
   ctx.clearRect(x, y, w, h);
   ctx.drawImage(img, w * k, 0, w, h, x, y, w, h);
 }
-function lipsFor(clip, time) {
+function voiceEnergyFor(clip, time) {
+  if (!clip) return 0;
   if (!envelopes.has(clip.i)) envelopes.set(clip.i, atob(rhythm[clip.i] || ''));
   const bytes = envelopes.get(clip.i);
   const sample = bytes.charCodeAt(Math.floor(time / 0.03)) || 0;
   const power = sample >> 3;
-  const shape = sample & 7;
-  if (power < 2) return 0;
-  if (power < 5) return 7;
-  if (power < 9) return 1;
-  if (shape >= 5) return 6;
-  if (shape <= 1 && power >= 13) return 5;
-  return power > 24 ? 4 : power > 16 ? 3 : 2;
+  return Math.max(0, Math.min(1, (power - 2) / 22));
 }
-function renderActor(item, lip, blink, arm, nod, breathe, turn) {
-  const src = artImage(portraits[item.pose].src);
+function isPatchReady(poseKey) {
+  const p = patches[poseKey];
+  if (!p) return true;
+  if (p.arm && !isArtSettled(p.arm[4])) return false;
+  if (p.brow && !isArtSettled(p.brow[4])) return false;
+  return true;
+}
+function renderActor(item, arm, nod, breathe, turn) {
+  const portraitSrc = portraits[item.pose].src;
+  if (failedArt.has(portraitSrc)) return;
+  const src = artImage(portraitSrc);
   const a = patches[item.pose];
   const ctx = item.ctx;
   const work = item.work;
   if (!src.complete || !src.naturalWidth) return;
-  const key = [item.pose, lip, blink, arm, item.mood].join('/');
+  const key = [item.pose, arm, item.mood].join('/');
   if (item.key !== key) {
-    if (Object.values(a).some(p => !artImage(p[4]).complete)) return;
+    if (!isPatchReady(item.pose)) return;
     work.clearRect(0, 0, 760, 1013);
     work.drawImage(src, 0, 0);
-    patchFrame(work, a.arm, arm);
-    patchFrame(work, a.eye, blink);
-    patchFrame(work, a.brow, ({ angry: 2, fear: 1, shock: 1, ask: 3, sly: 3, hesitant: 3 })[item.mood] || 0);
-    patchFrame(work, a.lip, lip);
+    if (a?.arm) patchFrame(work, a.arm, arm);
+    if (a?.brow) patchFrame(work, a.brow, ({ angry: 2, fear: 1, shock: 1, ask: 3, sly: 3, hesitant: 3 })[item.mood] || 0);
     item.key = key;
   }
   const neck = portraits[item.pose].mouth[1] * 1013 + 72;
@@ -257,35 +400,61 @@ function renderActor(item, lip, blink, arm, nod, breathe, turn) {
 }
 function stageTick(now) {
   stageLoop = 0;
-  if (!shot || !activePlayers.size) return;
-  stageLoop = requestAnimationFrame(stageTick);
-  if (now - lastDraw < 34 || document.hidden) return;
+  if (!shot || !activePlayers.size || document.hidden || game.hidden || modal.open) return;
+  const still = isStill();
+  const activeClip = part >= 0 && !voice.paused && !modal.open && reading.speakingIndex === shot.index ? queue[part] : null;
+  const needsTemp = shot.tempUntil > now;
+  const anyPendingBefore = [...activePlayers.values()].some(item => {
+    if (!item.key) return !failedArt.has(portraits[item.pose].src);
+    if (!isArtSettled(portraits[item.pose].src)) return true;
+    return !isPatchReady(item.pose);
+  });
+  const anyGlowBefore = [...activePlayers.values()].some(item => (item.glow || 0) > 0);
+  if (!stageDirty && now - lastDraw < 34 && !anyPendingBefore) {
+    if (!still || activeClip || needsTemp || anyGlowBefore) stageLoop = requestAnimationFrame(stageTick);
+    return;
+  }
+  stageDirty = false;
   lastDraw = now;
-  const hist = viewing >= 0 || shot.index !== reading.unlockedIndex || reading.isReviewing;
-  const clip = !hist && part >= 0 && !voice.paused && !modal.open ? queue[part] : null;
-  const current = clip ? speakerByClip[clip.i] : '';
+  const current = activeClip ? speakerByClip[activeClip.i] : '';
+  const isOffstage = !!activeClip && (!current || !activePlayers.has(current));
+  if (isOffstage) {
+    const name = offstageSpeaker[activeClip.i] || players[current]?.[1] || '旁人';
+    updateOffstageTag('画外 · ' + name);
+  } else {
+    updateOffstageTag('');
+  }
   const memory = shot.state.frames?.[shot.index];
   if (current && activePlayers.has(current) && memory) memory.performer = current;
+  let anyLoading = false;
+  let anyGlow = false;
   for (const [actor, item] of activePlayers) {
-    const speak = current === actor;
-    const tempHighlight = !clip && !hist && shot.cue.temp === actor && now < shot.tempUntil;
-    const selected = speak || tempHighlight || (hist && (memory?.performer || shot.cue.spoken) === actor);
+    const speak = !isOffstage && current === actor;
+    const tempHighlight = !activeClip && shot.cue.temp === actor && needsTemp;
+    const selected = speak || tempHighlight || (!activeClip && (memory?.performer || shot.cue.spoken) === actor);
     item.fig.classList.toggle('speaks', !!selected);
+    const targetGlow = (speak && activeClip) ? voiceEnergyFor(activeClip, voice.currentTime) : 0;
+    item.glow = still ? targetGlow : (item.glow || 0) * 0.65 + targetGlow * 0.35;
+    if (item.glow < 0.01) item.glow = 0;
+    if (item.glow > 0) anyGlow = true;
+    item.fig.style.setProperty('--voice-glow', item.glow.toFixed(3));
     const age = (now - shot.at) / 1000;
     const seed = item.seed;
     const slow = actor === 'v' ? 0.65 : actor === 'f' ? 0.78 : 1;
-    const phase = (hist || opt.reduced) ? 1.2 : age * slow;
-    const beat = (phase + seed) % (3.7 + (seed % 2.6));
-    const blink = (hist || opt.reduced) ? 0 : (beat < 0.21 ? Math.round(3 * Math.sin(beat / 0.21 * Math.PI)) : 0);
-    const eyes = blink || ({ shock: 4, fear: 4, guilt: 2, sad: 1, tired: 2, think: 6, ask: 7, hesitant: 6, angry: 1 }[item.mood] || 0);
-    const lip = (speak && clip) ? lipsFor(clip, voice.currentTime) : 0;
+    const phase = still ? 1.2 : age * slow;
     const gesture = item.gesture;
-    const progress = (hist || opt.reduced) ? 1 : Math.min(1, age / 0.55);
+    const progress = still ? 1 : Math.min(1, age / 0.55);
     const arm = gesture === 'reach' ? Math.round(5 * progress) : (gesture === 'strike' ? Math.round(5 * Math.sin(Math.min(1, age / 0.68) * Math.PI)) : 0);
-    const nod = ({ bow: 8, lift: -6, sigh: 4 }[gesture] || (['sad', 'guilt', 'tired'].includes(item.mood) ? 4 : 0)) * progress;
+    const nod = (({ bow: 8, lift: -6, sigh: 4 }[gesture] || (['sad', 'guilt', 'tired'].includes(item.mood) ? 4 : 0)) * progress) + (still ? 0 : item.glow * 1.1);
     const turn = gesture === 'turn' ? 9 * progress : (gesture === 'shake' ? 6 * Math.sin(phase * 11) * Math.max(0, 1 - age / 1.25) : (item.mood === 'ask' ? 2 : 0));
-    const breath = (hist || opt.reduced) ? 0 : Math.sin(phase * (1.3 + seed % 1) + seed) * (actor === 'f' ? 1.9 : 1.1) + (current && !speak ? 0.8 : 0);
-    renderActor(item, lip, eyes, arm, nod, breath, turn);
+    const breath = still ? 0 : Math.sin(phase * (1.3 + seed % 1) + seed) * (actor === 'f' ? 1.9 : 1.1) + (current && !speak ? 0.8 : 0);
+    renderActor(item, arm, nod, breath, turn);
+    if (!isArtSettled(portraits[item.pose].src) || !isPatchReady(item.pose)) {
+      anyLoading = true;
+    }
+  }
+  if (!still || anyLoading || activeClip || needsTemp || anyGlow) {
+    stageLoop = requestAnimationFrame(stageTick);
   }
 }
 
@@ -305,10 +474,12 @@ opening.choices = turn(bookId);
 const ends = Object.values(nodes).filter(node => node.type !== 'gate' && !node.choices.length);
 const endingRoute = Object.fromEntries(ends.map(node => [node.id, node.route]));
 endingRoute['结局五'] = 'C';
-const album = read('album') || {};
+const rawAlbum = read('album');
+const album = isPlainObject(rawAlbum) ? rawAlbum : {};
 let journal = [], viewing = -1, bookmark = null, restoring = false, picked = -1;
 const albumVoice = new Audio();
-let galleryRoute = 'A', dialogSection = '', guideStart = false, notificationTimer;
+let galleryRoute = 'A', dialogSection = '', notificationTimer;
+let modalReturnFocus = null, promptReturnFocus = null;
 
 const pictureOrder = ['结局甲-1', '结局甲-2', '结局甲-3', '结局甲-4', '结局甲-5', '结局甲-6', '结局甲-7', '结局 1', '结局 2', '结局 3', '结局 4', '结局 5', '结局 6', '结局7', '结局一', '结局二', '结局三', '结局四', '尾声', '结局六', '结局七', '结局八', '结局D-1', '结局D-2', '结局D-3', '结局D-4', '结局D-5', '结局D-6', '结局D-7', '结局D-8', '结局E-1', '结局E-2', '结局E-3', '结局E-4', '结局E-5', '结局E-6', '结局E-7'];
 ends.sort((a, b) => pictureOrder.indexOf(a.id) - pictureOrder.indexOf(b.id));
@@ -329,7 +500,18 @@ function announce(message) {
 
 // Manuscript-styled in-page confirm / alert dialog (replaces native alert/confirm)
 const promptDialog = el('promptDialog');
+function restoreFocusSafe(node) {
+  if (node && node.isConnected && !node.disabled && typeof node.focus === 'function' && node.offsetParent !== null) {
+    try { node.focus({ preventScroll: true }); } catch {}
+  }
+}
+promptDialog.onclose = () => {
+  const target = promptReturnFocus;
+  promptReturnFocus = null;
+  restoreFocusSafe(target);
+};
 function openPrompt({ title, message, confirmLabel = '确定', cancelLabel = '取消', danger = false, onConfirm = null }) {
+  if (!promptDialog.open) promptReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   el('promptTitle').textContent = title;
   el('promptBody').textContent = message;
   const actions = el('promptActions');
@@ -466,7 +648,7 @@ function endingChord(tone) {
       a.volume = Math.min(1, opt.music / 100 * 1.1);
       activeSting = a;
       a.onended = a.onerror = () => { if (activeSting === a) activeSting = null; };
-      a.play().catch(() => {});
+      a.play().catch(() => { if (activeSting === a) activeSting = null; });
       return;
     } catch {}
   }
@@ -497,6 +679,7 @@ function endingChord(tone) {
   } catch {}
 }
 function endingAction(action) {
+  stopSting();
   el('earned').close();
   if (action === 'detail') {
     if (!album[r.id]) {
@@ -532,13 +715,15 @@ function normalizeSave(s) {
 function stopAlbumAudio() {
   albumVoice.onended = null;
   albumVoice.pause();
+  bgmSyncVolumes();
 }
+albumVoice.onplay = albumVoice.onplaying = albumVoice.onpause = () => bgmSyncVolumes();
 
 // ---------- Gallery ----------
 function gallery(route = galleryRoute) {
   galleryRoute = route;
   if (AUDIO_CONFIG.archive && track !== AUDIO_CONFIG.archive) {
-    if (!prevBgmBeforeArchive) prevBgmBeforeArchive = track || (!r ? AUDIO_CONFIG.home : '');
+    if (prevBgmBeforeArchive === null) prevBgmBeforeArchive = { url: track || (!r ? AUDIO_CONFIG.home : ''), offset: track ? bgmCurrentTime() : 0 };
     bgmSetTrack(AUDIO_CONFIG.archive, 0);
   }
   const group = ends.filter(e => e.route === route);
@@ -558,9 +743,12 @@ function gallery(route = galleryRoute) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'leaf';
-    if (entry) {
-      const title = cleanEndingTitle(entry.sections[0].id === '结局五' ? entry.sections[0].title : item.title);
-      button.innerHTML = vignette(item.id) + '<b>' + title + '</b><small>' + story.routes[route] + ' · ' + new Date(entry.time).toLocaleDateString() + '</small>';
+    const validEntry = isPlainObject(entry) && Array.isArray(entry.sections) && entry.sections.length > 0;
+    if (validEntry) {
+      const firstSec = entry.sections[0];
+      const title = cleanEndingTitle(firstSec?.id === '结局五' ? firstSec.title : item.title);
+      const dateStr = Number.isFinite(entry.time) ? new Date(entry.time).toLocaleDateString() : '';
+      button.innerHTML = vignette(item.id) + '<b>' + title + '</b><small>' + story.routes[route] + (dateStr ? ' · ' + dateStr : '') + '</small>';
       button.onclick = () => endingPage(item.id);
     } else {
       button.disabled = true;
@@ -578,10 +766,11 @@ function gallery(route = galleryRoute) {
 }
 function endingPage(id) {
   const entry = album[id];
-  if (!entry) return;
+  if (!isPlainObject(entry) || !Array.isArray(entry.sections) || !entry.sections.length) return;
   const sections = normalizeEndingSections(entry.sections);
   const pageTitle = cleanEndingTitle(sections[0]?.id === '结局五' ? sections[0].title : nodes[id].title);
-  show(pageTitle, vignette(id) + '<small>' + story.routes[nodes[id].route] + ' · 首次收录于 ' + new Date(entry.time).toLocaleString() + '</small><div id="endingText"></div><div id="leafActions"></div>');
+  const timeStr = Number.isFinite(entry.time) ? new Date(entry.time).toLocaleString() : '';
+  show(pageTitle, vignette(id) + '<small>' + story.routes[nodes[id].route] + (timeStr ? ' · 首次收录于 ' + timeStr : '') + '</small><div id="endingText"></div><div id="leafActions"></div>');
   dialogSection = 'detail';
   const voices = [];
   for (const section of sections) {
@@ -615,15 +804,20 @@ function endingPage(id) {
       }
       let i = 0;
       function playClip() {
-        if (!voices[i]) { b.textContent = '重播结局对白'; return; }
+        if (!voices[i]) { b.textContent = '重播结局对白'; bgmSyncVolumes(); return; }
         const clip = voices[i++];
         albumVoice.src = asset('assets/audio/voices/' + voiceFile[clip.i] + '.mp3');
         albumVoice.volume = (opt.mute || opt.voiceMute) ? 0 : opt.voice / 100 * voiceGain[clip.i];
         albumVoice.defaultPlaybackRate = albumVoice.playbackRate = opt.voiceRate || 1.0;
         albumVoice.preservesPitch = true;
-        albumVoice.onended = playClip;
-        albumVoice.play().catch(() => {});
-        b.textContent = '停止配音';
+        albumVoice.onended = albumVoice.onerror = playClip;
+        const p = albumVoice.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => { if (!albumVoice.paused) b.textContent = '停止配音'; })
+            .catch(() => { stopAlbumAudio(); b.textContent = '重播结局对白'; });
+        } else {
+          b.textContent = '停止配音';
+        }
       }
       playClip();
     });
@@ -641,8 +835,8 @@ function endingPage(id) {
 
 // ---------- Guide Modal (with Touch Guidance & Clean Hit Targets) ----------
 function guide(begin = false) {
-  if (begin && read('skipGuide')) { start([]); return; }
-  guideStart = begin;
+  if (begin && !prologue.hidden) return;
+  if (begin && read('skipGuide')) { openPrologue(); return; }
   show(
     '阅读与操作',
     '<p>在翻开这本书以前，请记住这几种翻阅它的方式。</p>'
@@ -667,7 +861,7 @@ function guide(begin = false) {
   dialogSection = 'guide';
   el('skipGuide').checked = !!read('skipGuide');
   el('skipGuide').onchange = e => save('skipGuide', e.target.checked);
-  el('openBook').onclick = () => { if (begin) start([]); else settings(); };
+  el('openBook').onclick = () => { if (begin) openPrologue(); else settings(); };
 }
 
 // ---------- Decision & Wheel Reader ----------
@@ -682,8 +876,15 @@ const reading = {
 const wheel = el('readingWheel');
 const layers = el('readingLayers');
 const scrollCue = el('scrollCue');
+const decisionMeta = el('decisionMeta');
+const decisionCue = el('decisionCue');
 const previous = el('previous');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const isStill = () => opt.reduced || reducedMotion.matches;
+reducedMotion.addEventListener?.('change', () => {
+  syncDustLoop();
+  ensureStageTick();
+});
 
 function syncScrollCue() {
   if (!scrollCue) return;
@@ -698,6 +899,25 @@ function syncScrollCue() {
   }
 }
 
+function syncDecisionCue() {
+  const unit = el('decision');
+  if (!unit || unit.hidden || options.children.length <= 1) {
+    if (decisionMeta) decisionMeta.hidden = true;
+    if (decisionCue) decisionCue.hidden = true;
+    return;
+  }
+  const total = options.children.length;
+  const overflow = unit.scrollHeight - unit.clientHeight > 4;
+  const remaining = unit.scrollHeight - unit.clientHeight - unit.scrollTop;
+  if (decisionMeta) {
+    decisionMeta.textContent = overflow && remaining > 4 ? '共 ' + total + ' 项 · 可下滑查看更多' : '共 ' + total + ' 项';
+    decisionMeta.hidden = false;
+  }
+  if (decisionCue) {
+    decisionCue.hidden = !(overflow && remaining > 4);
+  }
+}
+
 function displayDecision() {
   const unit = el('decision');
   const last = rows.at(-1);
@@ -705,6 +925,7 @@ function displayDecision() {
   unit.hidden = !available;
   wheel.classList.toggle('decision-open', !!available);
   syncScrollCue();
+  syncDecisionCue();
   if (!available) return;
   last.element.style.visibility = 'hidden';
   const t = motion === 'unlock' ? arrival : 1;
@@ -739,7 +960,6 @@ function arrowNode(direction) {
   interruptTurn();
   if (viewing < 0) {
     bookmark = snapshot();
-    bookmark.part = -1;
   } else {
     storeScroll();
     r.cursor = { focus: reading.focusedIndex, scrolls: reading.readingHistory.map(b => b.scroll) };
@@ -766,7 +986,6 @@ function arrowNode(direction) {
     for (const [i, entry] of reading.readingHistory.entries()) entry.scroll = r.cursor?.scrolls?.[i] || 0;
     preparePage();
     mountReader(clamp(r.cursor?.focus ?? p, 0, p));
-    historyArt();
   }
   pageEffect(direction);
 }
@@ -779,10 +998,28 @@ function advance() {
   if (!r || modal.open) return;
   if (viewing >= 0) { arrowNode(journal.length - 1 - viewing); return; }
   interruptTurn(true);
-  forward();
+  forward(true);
 }
 
-let armed = false;
+let armed = false, keyScrollTimer = 0;
+function scrollParagraphByKey(dir, repeating = false) {
+  if (!para || para.scrollHeight <= para.clientHeight + 1) return false;
+  const canScroll = dir > 0
+    ? para.scrollTop + para.clientHeight < para.scrollHeight - 1
+    : para.scrollTop > 1;
+  if (!canScroll) return false;
+  interruptTurn();
+  manualUntil = Date.now() + 3000;
+  const line = parseFloat(getComputedStyle(para).lineHeight) || parseFloat(getComputedStyle(wheel).lineHeight) || 36;
+  const step = repeating
+    ? Math.max(line * 1.4, Math.round(para.clientHeight * 0.25))
+    : Math.max(line * 2.2, Math.round(para.clientHeight * 0.45));
+  para.scrollBy({ top: dir * step, behavior: (repeating || isStill()) ? 'instant' : 'smooth' });
+  edgeInk(para);
+  clearTimeout(keyScrollTimer);
+  keyScrollTimer = setTimeout(() => { storeScroll(); autosave(); }, 180);
+  return true;
+}
 function markChoice() {
   Array.from(options.children).forEach((b, i) => b.classList.toggle('marked', i === picked));
 }
@@ -794,17 +1031,74 @@ function keyboard(e) {
   }
   if (modal.open) {
     if (e.key === 'Escape') { e.preventDefault(); modal.close(); return; }
-    if (dialogSection === 'guide' && e.key === 'Enter' && !e.repeat && e.target.tagName !== 'INPUT') {
+    if (dialogSection === 'guide' && e.key === 'Enter' && !e.repeat && (!e.target.closest('input,button,a') || e.target === el('openBook'))) {
       e.preventDefault();
-      el('openBook').click();
+      e.stopPropagation();
+      const btn = el('openBook');
+      if (btn) btn.click();
     }
     return;
   }
-  if (!r || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!r) {
+    if (!prologue.hidden && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        menu({ cover: false });
+        return;
+      }
+      if (e.key === ' ' && !e.repeat) {
+        e.preventDefault();
+        if (!prologueState.finished) finishPrologue();
+        else enterStoryFromPrologue();
+        return;
+      }
+      if (e.key === 'Enter' && !e.repeat) {
+        e.preventDefault();
+        if (!prologueState.finished) advancePrologueParagraph();
+        else enterStoryFromPrologue();
+        return;
+      }
+      return;
+    }
+    if (!home.hidden && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (home.dataset.phase === 'cover') {
+        if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) {
+          e.preventDefault();
+          revealHomeMenu();
+        }
+        return;
+      }
+      if (e.key.startsWith('Arrow')) {
+        const items = Array.from(home.querySelectorAll('.home-actions button:not(:disabled)'));
+        if (items.length) {
+          e.preventDefault();
+          const cur = items.indexOf(document.activeElement);
+          const step = (e.key === 'ArrowRight' || e.key === 'ArrowDown') ? 1 : -1;
+          const idx = cur < 0 ? 0 : (cur + items.length + step) % items.length;
+          items[idx].focus({ preventScroll: true });
+        }
+        return;
+      }
+      if (e.key === 'Enter' && !e.repeat) {
+        if (document.activeElement?.matches('#home button:not(.primary)')) return;
+        e.preventDefault();
+        guide(true);
+      }
+    }
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   const keys = ['Enter', ' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Escape', '1', '2', '3', '4', 'a', 'b', 'c', 'd', 'A', 'B', 'C', 'D'];
   if (!keys.includes(e.key)) return;
-  if (e.repeat) { e.preventDefault(); return; }
-  if (e.key === 'Enter' && document.activeElement.matches('nav button:focus-visible,footer button:focus-visible') && document.activeElement !== next) return;
+  const choice = options.children.length && !reading.isReviewing && viewing < 0;
+  if (e.repeat) {
+    e.preventDefault();
+    if (!choice && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      scrollParagraphByKey(e.key === 'ArrowDown' ? 1 : -1, true);
+    }
+    return;
+  }
+  if ((e.key === 'Enter' || e.key === ' ') && document.activeElement?.matches('nav button:focus-visible,footer button:focus-visible') && document.activeElement !== next) return;
   e.preventDefault();
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { arrowNode(e.key === 'ArrowLeft' ? -1 : 1); return; }
   if (e.key === 'Escape') {
@@ -812,19 +1106,36 @@ function keyboard(e) {
     else askConfirm('返回首页', '当前进度已自动保存，是否返回首页？', () => menu(), '返回首页');
     return;
   }
-  const choice = options.children.length && !reading.isReviewing && viewing < 0;
   if (choice) {
     interruptTurn();
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       const buttons = Array.from(options.children);
-      const nextPicked = picked < 0 ? (e.key === 'ArrowUp' ? buttons.length - 1 : 0) : (picked + (e.key === 'ArrowUp' ? -1 : 1) + buttons.length) % buttons.length;
-      if (nextPicked !== picked) {
-        picked = nextPicked;
-        playSfxById('ui_hover', 0.28);
+      if (e.key === 'ArrowUp') {
+        if (picked <= 0 && reading.focusedIndex > 0) {
+          picked = -1;
+          armed = false;
+          markChoice();
+          document.activeElement?.blur();
+          manualUntil = Date.now() + 3000;
+          animateTo(reading.focusedIndex - 1, 'snap');
+          return;
+        }
+        const nextPicked = picked > 0 ? picked - 1 : 0;
+        if (nextPicked !== picked) {
+          picked = nextPicked;
+          playSfxById('ui_hover', 0.28);
+        }
+      } else {
+        const nextPicked = picked < 0 ? 0 : Math.min(buttons.length - 1, picked + 1);
+        if (nextPicked !== picked) {
+          picked = nextPicked;
+          playSfxById('ui_hover', 0.28);
+        }
       }
       armed = true;
       markChoice();
       buttons[picked].focus();
+      buttons[picked].scrollIntoView({ block: 'nearest' });
     } else if (/^[1-4a-d]$/i.test(e.key)) {
       const i = /^[1-4]$/.test(e.key) ? Number(e.key) - 1 : e.key.toLowerCase().charCodeAt(0) - 97;
       options.children[i]?.click();
@@ -834,6 +1145,7 @@ function keyboard(e) {
     return;
   }
   if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    if (scrollParagraphByKey(e.key === 'ArrowDown' ? 1 : -1, false)) return;
     interruptTurn();
     const index = clamp(reading.focusedIndex + (e.key === 'ArrowUp' ? -1 : 1), 0, reading.unlockedIndex);
     if (index !== reading.focusedIndex) {
@@ -845,10 +1157,6 @@ function keyboard(e) {
   }
 }
 
-function isBranchPoint(state, choiceIndex) {
-  const node = nodes[state.id];
-  return state.page.choices.length > 1 || node.choices.length > 1 || !!node.choices[choiceIndex]?.rewind;
-}
 function makeEntry(block, nodeId) {
   return { block, clips: clips.filter(clip => clip.id === ([bookId, guestId].includes(nodeId) ? story.start : nodeId) && clip.t === block.text), scroll: 0 };
 }
@@ -890,6 +1198,8 @@ function size() {
   volumes();
   if (typeof syncDustLoop === 'function') syncDustLoop();
   if (r && rows.length) measure();
+  syncDecisionCue();
+  ensureStageTick();
 }
 function measure() {
   height = wheel.clientHeight;
@@ -994,8 +1304,8 @@ function refreshControls() {
   options.classList.toggle('choice-hidden', !live);
   options.classList.toggle('choices-visible', live && choices);
   previous.disabled = reading.focusedIndex === 0 || moving;
-  speech.hidden = viewing >= 0 || reading.isReviewing || !queue.length;
-  speech.inert = !live;
+  speech.hidden = !queue.length;
+  speech.inert = moving;
   next.hidden = viewing < 0 && choices && !reading.isReviewing;
   next.disabled = !!gesture?.mode || !!wheelMode;
   const ending = p === r.page.blocks.length - 1 && r.page.end;
@@ -1031,9 +1341,11 @@ function settle(index) {
   paint();
   refreshControls();
   historyArt();
+  syncReviewVoice(index, { replay: !restoring });
   displayDecision();
   followVoice();
   syncScrollCue();
+  syncDecisionCue();
   recordEnding();
   autosave();
 }
@@ -1080,9 +1392,12 @@ function resetGestures() {
   centers = [];
   outgoing = [];
   anchor = position = 0;
+  voicedState = null;
+  voicedIndex = -1;
   layers.replaceChildren();
   wheel.classList.remove('decision-open');
   syncScrollCue();
+  syncDecisionCue();
 }
 function beginGesture(delta) {
   manualUntil = Date.now() + 3000;
@@ -1133,7 +1448,7 @@ el('readingBody').addEventListener('wheel', event => {
   }, 145);
 }, { passive: false });
 wheel.addEventListener('pointerdown', event => {
-  if (!event.isPrimary || event.button !== 0 || modal.open || wheelMode || !canDrag()) return;
+  if (!event.isPrimary || event.button !== 0 || modal.open || wheelMode || pointerStartedOnChoice || performance.now() < choiceLockUntil || !canDrag()) return;
   manualUntil = Date.now() + 3000;
   gesture = { id: event.pointerId, last: event.clientY };
   wheel.setPointerCapture(event.pointerId);
@@ -1166,6 +1481,19 @@ if (scrollCue) {
     para.scrollBy({ top: step, behavior: (opt.reduced || reducedMotion.matches) ? 'instant' : 'smooth' });
   });
 }
+const decisionEl = el('decision');
+if (decisionEl) {
+  decisionEl.addEventListener('scroll', syncDecisionCue, { passive: true });
+}
+if (decisionCue) {
+  decisionCue.addEventListener('click', event => {
+    event.stopPropagation();
+    const unit = el('decision');
+    if (!unit) return;
+    const step = Math.max(88, unit.clientHeight * 0.65);
+    unit.scrollBy({ top: step, behavior: (opt.reduced || reducedMotion.matches) ? 'instant' : 'smooth' });
+  });
+}
 
 function back() {
   previous.blur();
@@ -1176,20 +1504,42 @@ function back() {
 }
 new ResizeObserver(() => {
   if (r && rows.length && wheel.clientHeight) measure();
+  syncDecisionCue();
 }).observe(wheel);
 
 // ---------- Web Audio 3-Stage BGM Mixer + Dual-Audio Fallback ----------
-let path = [], p = 0, r, expanded = false, queue = [], track = '', part = -1, paused = false, place = -1;
-let voiceFrame = 0, lockUntil = 0;
+let path = [], p = 0, r, queue = [], track = '', part = -1, wasPlayingBeforeModal = false, place = -1;
+let voiceFrame = 0, choiceLockUntil = 0, pointerStartedOnChoice = false, pointerResetTimer = 0;
+document.addEventListener('pointerdown', event => {
+  clearTimeout(pointerResetTimer);
+  pointerStartedOnChoice = !!(event.target instanceof Element && event.target.closest('#decision'));
+}, true);
+for (const name of ['pointerup', 'pointercancel']) {
+  document.addEventListener(name, () => {
+    clearTimeout(pointerResetTimer);
+    pointerResetTimer = setTimeout(() => { pointerStartedOnChoice = false; }, 0);
+  }, true);
+}
 const voice = new Audio();
-const activeAmbience = new Set();
+const activeAmbience = new Map();
+const activeOneShots = new Set();
+const sfxTimers = new Set();
 let activeSting = null;
-let prevBgmBeforeArchive = '';
-function stopAmbience() {
-  for (const a of activeAmbience) {
+let prevBgmBeforeArchive = null;
+let voicedState = null, voicedIndex = -1;
+function clearSfxTimers() {
+  for (const tid of sfxTimers) clearTimeout(tid);
+  sfxTimers.clear();
+}
+function stopAmbienceBeds() {
+  for (const a of activeAmbience.keys()) {
     try { a.pause(); } catch {}
   }
   activeAmbience.clear();
+}
+function stopAmbience() {
+  clearSfxTimers();
+  stopAmbienceBeds();
 }
 function stopSting() {
   if (activeSting) {
@@ -1199,6 +1549,71 @@ function stopSting() {
 }
 
 const bgmBuffers = new Map();
+const bgmPending = new Map();
+let bgmWarmTimer = 0;
+function bgmUrlsForNode(nodeId, seen = new Set()) {
+  if (!nodeId || seen.has(nodeId)) return [];
+  seen.add(nodeId);
+  const node = nodes[nodeId];
+  if (!node) return [];
+  if (node.type === 'gate') {
+    const out = [];
+    for (const rule of (node.rules || [])) out.push(...bgmUrlsForNode(rule.to, seen));
+    if (node.default) out.push(...bgmUrlsForNode(node.default, seen));
+    return out;
+  }
+  const m = Math.max(0, ' ABCDE'.indexOf(node.route));
+  const url = AUDIO_CONFIG.byNode?.[nodeId] || AUDIO_CONFIG.bgm[String(m)];
+  return url ? [url] : [];
+}
+function preloadBgm(url) {
+  if (!url || bgmBuffers.has(url)) return Promise.resolve(bgmBuffers.get(url) || null);
+  if (bgmPending.has(url)) return bgmPending.get(url);
+  const c = ensureBgmNodes();
+  if (!c) return Promise.resolve(null);
+  const promise = fetch(url)
+    .then(res => {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.arrayBuffer();
+    })
+    .then(ab => c.decodeAudioData(ab))
+    .then(buf => {
+      bgmBuffers.set(url, buf);
+      return buf;
+    })
+    .catch(() => null)
+    .finally(() => { bgmPending.delete(url); });
+  bgmPending.set(url, promise);
+  return promise;
+}
+function warmUpcomingBgm(nodeId = '') {
+  const targets = new Set();
+  if (!nodeId) {
+    if (AUDIO_CONFIG.bgm['0']) targets.add(AUDIO_CONFIG.bgm['0']);
+    if (AUDIO_CONFIG.archive) targets.add(AUDIO_CONFIG.archive);
+  } else {
+    if (AUDIO_CONFIG.archive) targets.add(AUDIO_CONFIG.archive);
+    const node = nodes[nodeId];
+    for (const ch of (node?.choices || [])) {
+      for (const u of bgmUrlsForNode(ch.to)) targets.add(u);
+    }
+    if (node?.choices?.length === 1 && node.choices[0].to) {
+      const nextNode = nodes[node.choices[0].to];
+      for (const ch of (nextNode?.choices || [])) {
+        for (const u of bgmUrlsForNode(ch.to)) targets.add(u);
+      }
+    }
+  }
+  const list = [...targets].filter(u => u && u !== track && !bgmBuffers.has(u) && !bgmPending.has(u));
+  if (!list.length) return;
+  clearTimeout(bgmWarmTimer);
+  const run = () => { list.forEach(u => preloadBgm(u)); };
+  if (typeof requestIdleCallback === 'function') {
+    bgmWarmTimer = setTimeout(() => requestIdleCallback(run, { timeout: 600 }), 120);
+  } else {
+    bgmWarmTimer = setTimeout(run, 150);
+  }
+}
 const bgmMixer = {
   master: null,
   duck: null,
@@ -1209,6 +1624,8 @@ const bgmMixer = {
   startOffset: 0,
   token: 0,
   usingFallback: false,
+  pendingResume: false,
+  fadeActive: false,
   pair: [new Audio(), new Audio()],
   activeIdx: 0,
   fadeTimer: 0
@@ -1225,11 +1642,19 @@ function ensureBgmNodes() {
     bgmMixer.master.gain.value = opt.mute ? 0 : opt.music / 100;
     bgmMixer.duck.gain.value = 1;
     bgmMixer.duck.connect(bgmMixer.master).connect(c.destination);
+    c.onstatechange = () => {
+      if (c.state === 'running') {
+        bgmMixer.pendingResume = false;
+        bgmSyncVolumes();
+      }
+    };
   }
   return c;
 }
 function isVoiceActive() {
-  return !voice.paused && !voice.muted && voice.volume > 0 && part >= 0;
+  return (!voice.paused && !voice.muted && voice.volume > 0 && part >= 0)
+    || (!albumVoice.paused && !albumVoice.muted && albumVoice.volume > 0)
+    || (prologueState.active && !prologueVoice.paused && !prologueVoice.muted && prologueVoice.volume > 0);
 }
 function bgmSyncVolumes() {
   const base = opt.mute ? 0 : opt.music / 100;
@@ -1243,7 +1668,7 @@ function bgmSyncVolumes() {
     bgmMixer.duck.gain.cancelScheduledValues(t);
     bgmMixer.duck.gain.setValueAtTime(bgmMixer.duck.gain.value, t);
     bgmMixer.duck.gain.linearRampToValueAtTime(duckTarget, t + (duckTarget < 1 ? 0.3 : 0.6));
-  } else {
+  } else if (!bgmMixer.fadeActive) {
     bgmMixer.pair[bgmMixer.activeIdx].volume = clamp(base * duckTarget, 0, 1);
   }
 }
@@ -1255,46 +1680,74 @@ function bgmCurrentTime() {
   }
   return bgmMixer.pair[bgmMixer.activeIdx].currentTime || 0;
 }
+function safeSeek(audio, offset) {
+  const target = Math.max(0, Number.isFinite(offset) ? offset : 0);
+  if (target <= 0) return;
+  const apply = () => {
+    try { audio.currentTime = target; } catch {}
+  };
+  if (audio.readyState >= 1) apply();
+  else audio.addEventListener('loadedmetadata', apply, { once: true });
+}
 function bgmFallbackPlay(url, startOffset = 0) {
   bgmMixer.usingFallback = true;
+  bgmMixer.fadeActive = true;
   clearInterval(bgmMixer.fadeTimer);
   const prev = bgmMixer.pair[bgmMixer.activeIdx];
   bgmMixer.activeIdx = 1 - bgmMixer.activeIdx;
   const nextA = bgmMixer.pair[bgmMixer.activeIdx];
   nextA.src = url;
-  nextA.currentTime = startOffset || 0;
+  safeSeek(nextA, startOffset);
   nextA.volume = 0;
-  nextA.play().catch(() => {});
+  const p = nextA.play();
+  if (p && typeof p.then === 'function') {
+    p.then(() => { bgmMixer.pendingResume = false; }).catch(() => { bgmMixer.pendingResume = true; });
+  }
   const startV = prev.volume;
-  const targetV = (opt.mute ? 0 : opt.music / 100) * (isVoiceActive() ? 0.355 : 1);
   const started = performance.now();
   bgmMixer.fadeTimer = setInterval(() => {
-    const k = clamp((performance.now() - started) / 500, 0, 1);
+    const k = clamp((performance.now() - started) / 220, 0, 1);
+    const targetV = (opt.mute ? 0 : opt.music / 100) * (isVoiceActive() ? 0.355 : 1);
     prev.volume = clamp(startV * (1 - k), 0, 1);
     nextA.volume = clamp(targetV * k, 0, 1);
     if (k >= 1) {
       clearInterval(bgmMixer.fadeTimer);
+      bgmMixer.fadeActive = false;
       prev.pause();
+      bgmSyncVolumes();
     }
   }, 25);
 }
 async function bgmSetTrack(url, startOffset = 0) {
-  if (!url) { bgmStop(0.6); return; }
+  if (!url) { bgmStop(0.22); return; }
+  const isSwitch = bgmMixer.url !== url;
   const myToken = ++bgmMixer.token;
   bgmMixer.url = url;
   track = url;
   const c = ensureBgmNodes();
   if (!c) { bgmFallbackPlay(url, startOffset); return; }
+  // Fade out previous track immediately before waiting for fetch/decode
+  if (isSwitch && bgmMixer.source && bgmMixer.fade) {
+    const now = c.currentTime;
+    const oldSrc = bgmMixer.source;
+    const oldFade = bgmMixer.fade;
+    bgmMixer.source = null;
+    bgmMixer.fade = null;
+    oldFade.gain.cancelScheduledValues(now);
+    oldFade.gain.setValueAtTime(oldFade.gain.value, now);
+    oldFade.gain.linearRampToValueAtTime(0.0001, now + 0.22);
+    try { oldSrc.stop(now + 0.25); } catch {}
+  }
   try {
     let buf = bgmBuffers.get(url);
     if (!buf) {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      buf = await c.decodeAudioData(await res.arrayBuffer());
-      bgmBuffers.set(url, buf);
+      buf = await preloadBgm(url);
+      if (!buf) throw new Error('BGM decode failed');
     }
     if (myToken !== bgmMixer.token) return;
     bgmMixer.usingFallback = false;
+    bgmMixer.fadeActive = false;
+    clearInterval(bgmMixer.fadeTimer);
     bgmMixer.pair[0].pause();
     bgmMixer.pair[1].pause();
     const now = c.currentTime;
@@ -1303,15 +1756,15 @@ async function bgmSetTrack(url, startOffset = 0) {
       const oldFade = bgmMixer.fade;
       oldFade.gain.cancelScheduledValues(now);
       oldFade.gain.setValueAtTime(oldFade.gain.value, now);
-      oldFade.gain.linearRampToValueAtTime(0.0001, now + 0.5);
-      try { oldSrc.stop(now + 0.55); } catch {}
+      oldFade.gain.linearRampToValueAtTime(0.0001, now + 0.22);
+      try { oldSrc.stop(now + 0.25); } catch {}
     }
     const src = c.createBufferSource();
     src.buffer = buf;
     src.loop = true;
     const fade = c.createGain();
     fade.gain.setValueAtTime(0.0001, now);
-    fade.gain.linearRampToValueAtTime(1, now + 0.5);
+    fade.gain.linearRampToValueAtTime(1, now + 0.22);
     src.connect(fade).connect(bgmMixer.duck);
     const offset = buf.duration ? (Math.max(0, startOffset || 0) % buf.duration) : 0;
     src.start(now, offset);
@@ -1320,12 +1773,43 @@ async function bgmSetTrack(url, startOffset = 0) {
     bgmMixer.startedAt = now;
     bgmMixer.startOffset = offset;
     bgmSyncVolumes();
+    if (c.state === 'suspended') {
+      bgmMixer.pendingResume = true;
+      c.resume().catch(() => {});
+      const probe = bgmMixer.pair[bgmMixer.activeIdx];
+      probe.src = url;
+      safeSeek(probe, offset);
+      probe.volume = clamp((opt.mute ? 0 : opt.music / 100) * (isVoiceActive() ? 0.355 : 1), 0, 1);
+      const pr = probe.play();
+      if (pr && typeof pr.then === 'function') {
+        pr.then(() => {
+          if (myToken !== bgmMixer.token || c.state === 'running') {
+            probe.pause();
+            return;
+          }
+          try { src.stop(); } catch {}
+          if (bgmMixer.source === src) { bgmMixer.source = null; bgmMixer.fade = null; }
+          bgmMixer.usingFallback = true;
+          bgmMixer.pendingResume = false;
+          bgmSyncVolumes();
+        }).catch(() => {
+          if (myToken === bgmMixer.token) probe.pause();
+        });
+      }
+    } else {
+      bgmMixer.pendingResume = false;
+    }
   } catch {
-    if (myToken === bgmMixer.token) bgmFallbackPlay(url, startOffset);
+    if (myToken === bgmMixer.token) {
+      try { bgmFallbackPlay(url, startOffset); } catch {}
+    }
   }
 }
 function bgmStop(fadeSec = 0.4) {
   bgmMixer.token++;
+  bgmMixer.pendingResume = false;
+  bgmMixer.fadeActive = false;
+  bgmMixer.url = '';
   track = '';
   const c = soundContext;
   if (bgmMixer.source && bgmMixer.fade && c) {
@@ -1351,23 +1835,48 @@ function playSfxById(id, gainScale = 1, { rate = 1, rateJitter = 0 } = {}) {
   if (!url) return;
   try {
     const isAmb = id.startsWith('amb_');
-    if (isAmb) stopAmbience();
+    if (isAmb) stopAmbienceBeds();
     const a = new Audio(url);
     a.volume = clamp(opt.fx / 100 * gainScale, 0, 1);
     const r = rate + (rateJitter ? (Math.random() * 2 - 1) * rateJitter : 0);
     if (r !== 1) a.playbackRate = clamp(r, 0.75, 1.35);
     if (isAmb) {
-      activeAmbience.add(a);
+      activeAmbience.set(a, gainScale);
       a.onended = a.onerror = () => activeAmbience.delete(a);
+    } else {
+      const rec = { a, gainScale };
+      activeOneShots.add(rec);
+      a.onended = a.onerror = () => activeOneShots.delete(rec);
     }
-    a.play().catch(() => { if (isAmb) activeAmbience.delete(a); });
+    a.play().catch(() => {
+      if (isAmb) activeAmbience.delete(a);
+      else for (const rec of activeOneShots) if (rec.a === a) activeOneShots.delete(rec);
+    });
   } catch {}
 }
-function duckMusic() { bgmSyncVolumes(); }
 function volumes() {
   voice.volume = (opt.mute || opt.voiceMute) ? 0 : opt.voice / 100 * (voiceGain[queue[part]?.i] ?? 1);
   voice.defaultPlaybackRate = voice.playbackRate = opt.voiceRate || 1.0;
   voice.preservesPitch = true;
+  if (!albumVoice.paused) {
+    albumVoice.volume = (opt.mute || opt.voiceMute) ? 0 : opt.voice / 100;
+    albumVoice.defaultPlaybackRate = albumVoice.playbackRate = opt.voiceRate || 1.0;
+  }
+  if (prologueState.active) {
+    prologueVoice.volume = (opt.mute || opt.voiceMute) ? 0 : clamp(opt.voice / 100, 0, 1);
+    prologueVoice.defaultPlaybackRate = prologueVoice.playbackRate = opt.voiceRate || 1.0;
+    prologueVoice.preservesPitch = true;
+    if (opt.mute || !opt.fx) setPrologueScratch(0);
+  }
+  for (const [a, gainScale] of activeAmbience) {
+    a.volume = (opt.mute || !opt.fx) ? 0 : clamp(opt.fx / 100 * gainScale, 0, 1);
+  }
+  for (const rec of activeOneShots) {
+    rec.a.volume = (opt.mute || !opt.fx) ? 0 : clamp(opt.fx / 100 * rec.gainScale, 0, 1);
+  }
+  if (activeSting) {
+    activeSting.volume = (opt.mute || !opt.music) ? 0 : Math.min(1, opt.music / 100 * 1.1);
+  }
   bgmSyncVolumes();
 }
 
@@ -1432,16 +1941,13 @@ function followVoice() {
     current = voice.currentTime < Number(span.dataset.end) ? span : null;
   }
   const old = node.querySelector('.lit');
-  if (old !== current) {
+  const nextLit = current && !current.classList.contains('lit-sentence') ? current : null;
+  if (old !== nextLit) {
     old?.classList.remove('lit');
-    current?.classList.add('lit');
+    nextLit?.classList.add('lit');
   }
   if (voice.paused || gesture || wheelMode || reading.isAnimating || Date.now() < manualUntil) return;
-  if (reading.isReviewing) {
-    storeScroll();
-    animateTo(reading.unlockedIndex);
-    return;
-  }
+  if (reading.speakingIndex !== reading.focusedIndex) return;
   if (!current || performance.now() < followAfter || node.scrollHeight <= node.clientHeight) return;
   const bounds = node.getBoundingClientRect();
   const rect = current.getBoundingClientRect();
@@ -1451,7 +1957,7 @@ function followVoice() {
     const raw = node.scrollTop + rect.top - bounds.top - margin;
     const target = clamp(Math.round(raw / lineHeight) * lineHeight, 0, node.scrollHeight - node.clientHeight);
     if (Math.abs(node.scrollTop - target) > 1) {
-      node.scrollTo({ top: target, behavior: opt.reduced ? 'instant' : 'smooth' });
+      node.scrollTo({ top: target, behavior: isStill() ? 'instant' : 'smooth' });
       followAfter = performance.now() + 380;
     }
   }
@@ -1461,36 +1967,78 @@ function voiceTick() {
   if (!voice.paused && part >= 0) voiceFrame = requestAnimationFrame(voiceTick);
 }
 function stopVoice() {
+  const prevSpeaking = reading.speakingIndex;
   cutPerformance();
   voice.onended = null;
   voice.pause();
   cancelAnimationFrame(voiceFrame);
   part = -1;
   reading.speakingIndex = -1;
-  layers.querySelector('.lit')?.classList.remove('lit');
+  layers.querySelectorAll('.lit, .lit-sentence').forEach(node => node.classList.remove('lit', 'lit-sentence'));
+  if (prevSpeaking >= 0) {
+    const entry = reading.readingHistory[prevSpeaking];
+    if (entry?.element) {
+      const scroll = entry.element.scrollTop;
+      fillParagraph(entry.element, entry, -1);
+      entry.element.scrollTop = scroll;
+    }
+  }
   pauseBtn.textContent = '播放';
   volumes();
+  ensureStageTick();
 }
-function speak(index, time = 0, wait = false) {
+function syncReviewVoice(index, { replay = true } = {}) {
+  if (!r) return;
+  queue = reading.readingHistory[index]?.clips || [];
+  if (voicedState === r && voicedIndex === index) {
+    refreshControls();
+    return;
+  }
+  stopVoice();
+  voicedState = r;
+  voicedIndex = index;
+  if (replay && queue.length && !modal.open) {
+    speak(0, 0, false, index);
+  }
+  refreshControls();
+}
+function speak(index, time = 0, wait = false, targetIndex = reading.focusedIndex) {
   stopVoice();
   if (!queue[index]) { recordEnding(); return; }
   part = index;
-  reading.speakingIndex = reading.unlockedIndex;
+  reading.speakingIndex = targetIndex;
+  voicedState = r;
+  voicedIndex = targetIndex;
   voice.src = asset('assets/audio/voices/' + voiceFile[queue[index].i] + '.mp3');
   voice.currentTime = time;
   volumes();
   followAfter = 0;
-  voice.onended = () => { if (voice.ended && part === index) speak(index + 1); };
-  if (!wait) voice.play().catch(() => {});
+  voice.onended = () => { if (voice.ended && part === index) speak(index + 1, 0, false, targetIndex); };
+  if (!wait) {
+    const p = voice.play();
+    if (p && typeof p.then === 'function') {
+      p.then(() => {
+        if (!voice.paused && part === index) {
+          pauseBtn.textContent = '暂停';
+          volumes();
+          ensureStageTick();
+        }
+      }).catch(() => {});
+    }
+  }
   syncHighlight();
+  ensureStageTick();
 }
-voice.onplaying = () => {
-  pauseBtn.textContent = '暂停';
+function onVoiceActive() {
+  if (!voice.paused && part >= 0) pauseBtn.textContent = '暂停';
   volumes();
   cancelAnimationFrame(voiceFrame);
   voiceTick();
-};
-voice.onpause = () => { pauseBtn.textContent = '播放'; volumes(); };
+  ensureStageTick();
+}
+voice.onplay = onVoiceActive;
+voice.onplaying = onVoiceActive;
+voice.onpause = () => { if (voice.paused) pauseBtn.textContent = '播放'; volumes(); ensureStageTick(); };
 function pauseVoice() {
   if (part < 0) speak(0);
   else if (voice.paused) voice.play().catch(() => {});
@@ -1518,14 +2066,13 @@ function snapshot() {
     armed,
     path: [...path],
     p,
-    expanded,
     y: para.scrollTop,
     focus: reading.focusedIndex,
     scrolls: reading.readingHistory.map(x => x.scroll),
     part,
     time: voice.currentTime,
     music: bgmCurrentTime(),
-    paused: modal.open ? !paused : voice.paused,
+    paused: modal.open ? !wasPlayingBeforeModal : voice.paused,
     date: new Date().toLocaleString(),
     place
   };
@@ -1535,6 +2082,7 @@ function autosave() {
 }
 
 function start(a, i = 0, state) {
+  closePrologue();
   getSoundContext();
   clearStage();
   cancelEnding();
@@ -1542,34 +2090,42 @@ function start(a, i = 0, state) {
   viewing = -1;
   bookmark = null;
   journal = Array.from({ length: a.length + 1 }, (_, d) => {
+    const expected = readPage(a.slice(0, d));
     const visit = state?.visits?.[d];
-    const node = visit && Object.hasOwn(nodes, visit.id) ? nodes[visit.id] : null;
-    if (!node || !Array.isArray(visit.blocks) || !Array.isArray(visit.choices)) return readPage(a.slice(0, d));
+    const node = visit && visit.id === expected.id && Object.hasOwn(nodes, visit.id) && nodes[visit.id].type !== 'gate' ? nodes[visit.id] : null;
+    if (!node || !Array.isArray(visit.blocks) || !Array.isArray(visit.choices)) return expected;
     const blocks = visit.blocks.map(idx => {
-      const b = node.blocks[idx];
+      const b = Number.isInteger(idx) ? node.blocks[idx] : null;
       if (b) return { kind: b.kind, text: b.text };
       if (node.type === 'stop' && idx === -1) return { kind: 'heading', text: '终' };
       throw Error('无效段落');
     });
     const choices = visit.choices.map(index => {
-      const { label, text } = node.choices[index];
-      return { label, text, index };
+      const ch = Number.isInteger(index) ? node.choices[index] : null;
+      if (!ch) throw Error('无效选项');
+      return { label: ch.label, text: ch.text, index };
     });
-    return { id: node.id, completed: !!visit.completed, flags: visit.flags || [], cursor: visit.cursor, page: { title: node.title, blocks, choices, end: !node.choices.length } };
+    return {
+      id: node.id,
+      completed: !!visit.completed,
+      flags: Array.isArray(visit.flags) ? visit.flags : expected.flags,
+      cursor: Number.isInteger(visit.cursor) ? visit.cursor : undefined,
+      page: { title: node.title, blocks, choices, end: !node.choices.length }
+    };
   });
   for (const [d, statePage] of journal.entries()) {
     const visit = state?.visits?.[d];
-    if (visit?.id === statePage.id) {
-      statePage.frames = visit.frames?.map(f => f && Number.isInteger(f.scene) && f.scene >= 0 && f.scene <= 12 && Number.isInteger(f.music) && f.music >= 0 && f.music < 6 ? f : null);
+    if (visit?.id === statePage.id && Array.isArray(visit.frames)) {
+      statePage.frames = visit.frames.map(f => f && Number.isInteger(f.scene) && f.scene >= 0 && f.scene <= 14 && Number.isInteger(f.music) && f.music >= 0 && f.music < 6 ? f : null);
     }
     statePage.selected = a[d];
   }
-  if (modal.open) { paused = false; modal.close(); }
+  if (modal.open) { wasPlayingBeforeModal = false; modal.close(); }
   resetGestures();
   stopVoice();
   stopAmbience();
   stopSting();
-  prevBgmBeforeArchive = '';
+  prevBgmBeforeArchive = null;
   home.hidden = true;
   game.hidden = false;
   path = [...a];
@@ -1591,24 +2147,36 @@ function start(a, i = 0, state) {
   reading.unlockedIndex = latest;
   reading.focusedIndex = focus;
   reading.isReviewing = focus < latest;
-  expanded = !!state?.expanded;
   if (reading.isReviewing) manualUntil = Date.now() + 3000;
-  preparePage();
-  if (state) { picked = state.picked ?? -1; armed = !!state.armed; markChoice(); }
-  if (state && state.music && bgmMixer.url) bgmSetTrack(bgmMixer.url, state.music);
+  const willJumpHistory = !!(state && Number.isInteger(state.historyNode) && state.historyNode >= 0 && state.historyNode < journal.length - 1);
+  const safeMusic = Number.isFinite(state?.music) && state.music >= 0 ? state.music : 0;
+  preparePage(safeMusic, !willJumpHistory);
+  if (state) { picked = Number.isInteger(state.picked) ? state.picked : -1; armed = !!state.armed; markChoice(); }
   mountReader(focus);
-  if (!restoring && queue.length && state?.part !== -1) speak(state?.part || 0, state?.time || 0, !!state?.paused);
+  queue = reading.readingHistory[focus]?.clips || [];
+  voicedState = r;
+  voicedIndex = focus;
+  if (!willJumpHistory) {
+    if (restoring) {
+      if (queue.length) speak(0, 0, false, focus);
+    } else if (queue.length && state?.part !== -1) {
+      const safePart = Number.isInteger(state?.part) && state.part >= 0 && state.part < queue.length ? state.part : 0;
+      const safeTime = Number.isFinite(state?.time) && state.time >= 0 ? state.time : 0;
+      speak(safePart, safeTime, !!state?.paused, focus);
+    }
+  }
+  refreshControls();
   syncDustLoop();
-  recordEnding();
-  if (state && Number.isInteger(state.historyNode) && state.historyNode >= 0 && state.historyNode < journal.length - 1) {
+  if (!willJumpHistory) recordEnding();
+  if (willJumpHistory) {
     arrowNode(state.historyNode - journal.length + 1);
-    settle(clamp(state.historyFocus || 0, 0, reading.unlockedIndex));
-    para.scrollTop = state.historyY || 0;
+    settle(clamp(Number.isInteger(state.historyFocus) ? state.historyFocus : 0, 0, reading.unlockedIndex));
+    para.scrollTop = Number.isFinite(state.historyY) && state.historyY >= 0 ? state.historyY : 0;
   }
   autosave();
 }
 
-function preparePage() {
+function preparePage(musicOffset = 0, allowLive = true) {
   fitScene();
   document.querySelector('article').scrollTop = 0;
   document.activeElement?.blur();
@@ -1618,6 +2186,8 @@ function preparePage() {
   picked = -1;
   options.replaceChildren();
   el('decision').hidden = true;
+  if (decisionMeta) decisionMeta.hidden = true;
+  if (decisionCue) decisionCue.hidden = true;
   wheel.classList.remove('decision-open');
   options.className = 'choice-hidden';
   options.inert = true;
@@ -1627,6 +2197,7 @@ function preparePage() {
     const source = r;
     el('question').textContent = r.page.blocks[p].text;
     el('decision').hidden = false;
+    el('decision').scrollTop = 0;
     for (const c of choices) {
       const button = document.createElement('button');
       button.type = 'button';
@@ -1639,13 +2210,26 @@ function preparePage() {
         }
       } else {
         const i = options.children.length;
-        button.onpointermove = () => { if (picked !== i) { picked = i; armed = false; markChoice(); } };
+        let lastX = null, lastY = null;
+        button.onpointermove = e => {
+          const moved = lastX === null || Math.hypot(e.clientX - lastX, e.clientY - lastY) > 6;
+          lastX = e.clientX;
+          lastY = e.clientY;
+          if (picked !== i) {
+            picked = i;
+            if (moved) armed = false;
+            markChoice();
+          } else if (moved && armed) {
+            armed = false;
+          }
+        };
         button.onclick = () => { if (source === r && viewing < 0) { interruptTurn(); choose(c.index); } };
       }
       options.append(button);
     }
   }
-  renderFrame(p, viewing < 0 && !restoring);
+  syncDecisionCue();
+  renderFrame(p, allowLive && viewing < 0 && !restoring, musicOffset);
 }
 
 function unlock(choice) {
@@ -1663,6 +2247,8 @@ function unlock(choice) {
         path = path.slice(0, targetIdx);
         journal = journal.slice(0, targetIdx + 1);
         r = journal[targetIdx];
+        delete r.selected;
+        delete r.cursor;
         p = 0;
       } else {
         r.selected = choice;
@@ -1692,16 +2278,16 @@ function unlock(choice) {
   reading.focusedIndex = reading.unlockedIndex;
   reading.isReviewing = false;
   manualUntil = 0;
-  expanded = false;
   preparePage();
-  lockUntil = performance.now() + 380;
+  voicedState = r;
+  voicedIndex = reading.unlockedIndex;
   const entry = history.at(-1);
   rows.push(entry);
   layers.append(buildRow(entry));
   measure();
   position = initialPosition;
   animateTo(reading.unlockedIndex, 'unlock');
-  if (queue.length) speak(0);
+  if (queue.length) speak(0, 0, false, reading.unlockedIndex);
   recordEnding();
   autosave();
 }
@@ -1710,17 +2296,21 @@ function busy() {
 }
 function choose(index) {
   if (busy() || reading.isReviewing || p !== r.page.blocks.length - 1 || !r.page.choices.some(choice => choice.index === index)) return;
-  if (r.page.choices.length > 1 || r.page.choices[0]?.text !== '继续') playSfxById('ui_choice', 0.52);
+  const isChoice = r.page.choices.length > 1 || r.page.choices[0]?.text !== '继续';
+  if (isChoice) {
+    choiceLockUntil = performance.now() + 450;
+    playSfxById('ui_choice', 0.52);
+  }
   unlock(index);
 }
-function forward() {
+function forward(fromKeyboard = false) {
+  if (!fromKeyboard && (pointerStartedOnChoice || performance.now() < choiceLockUntil)) return;
   if (viewing >= 0) { arrowNode(journal.length - 1 - viewing); return; }
   if (reading.isAnimating) interruptTurn(true);
   if (busy()) return;
   if (reading.isReviewing) {
     storeScroll();
     manualUntil = 0;
-    lockUntil = performance.now() + 380;
     animateTo(reading.unlockedIndex);
     return;
   }
@@ -1734,7 +2324,525 @@ function forward() {
     choose(r.page.choices[0].index);
   }
 }
-function menu() {
+function revealHomeMenu() {
+  if (home.hidden || home.dataset.phase === 'menu') return;
+  home.dataset.phase = 'menu';
+  if (homeEnterHint) homeEnterHint.innerHTML = '按 <kbd>Enter</kbd> 开始游戏';
+  playSfxById('ui_modal', 0.24, { rate: 1.06 });
+  const primary = home.querySelector('.home-actions .primary');
+  if (primary) {
+    requestAnimationFrame(() => primary.focus({ preventScroll: true }));
+  }
+}
+home.addEventListener('click', (e) => {
+  if (home.dataset.phase === 'cover') {
+    e.preventDefault();
+    revealHomeMenu();
+  }
+});
+
+// ---------- Literary Prologue (Pure Torn Parchment Spread + pt-PT Synced Ink + Quill Scratch SFX) ----------
+const prologueVoice = new Audio();
+prologueVoice.preload = 'auto';
+const prologueMeter = document.createElement('canvas').getContext('2d');
+const prologueState = {
+  active: false,
+  finished: false,
+  para: 0,
+  paraMs: 0,
+  audioPara: -1,
+  audioFailed: false,
+  lines: [],
+  paraTotalMs: [],
+  frame: 0,
+  lastTick: 0,
+  manualUntil: 0,
+  singleCol: false,
+  resizeTimer: 0,
+  scratchGain: null,
+  scratchNodeReady: false,
+  token: 0
+};
+
+function isMobilePrologue() {
+  return window.innerWidth <= 850 || window.innerWidth <= window.innerHeight;
+}
+function ensurePrologueScratch() {
+  if (prologueState.scratchNodeReady) return prologueState.scratchGain;
+  const c = getSoundContext();
+  if (!c) return null;
+  try {
+    const noise = c.createBuffer(1, c.sampleRate * 3, c.sampleRate);
+    const data = noise.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    const src = c.createBufferSource();
+    const filter = c.createBiquadFilter();
+    const gain = c.createGain();
+    src.buffer = noise;
+    src.loop = true;
+    filter.type = 'bandpass';
+    filter.frequency.value = 3150;
+    gain.gain.value = 0;
+    src.connect(filter).connect(gain).connect(c.destination);
+    src.start();
+    prologueState.scratchGain = gain;
+    prologueState.scratchNodeReady = true;
+    return gain;
+  } catch {
+    return null;
+  }
+}
+function setPrologueScratch(level) {
+  const g = prologueState.scratchGain;
+  const c = soundContext;
+  if (!g || !c) return;
+  const fxScale = (opt.mute || !opt.fx || !prologueState.active) ? 0 : (opt.fx / 100) * 0.055;
+  try {
+    g.gain.setTargetAtTime(clamp(level * fxScale, 0, 0.12), c.currentTime, 0.018);
+  } catch {}
+}
+function measurePrologue(str, size, font = 'Letter') {
+  prologueMeter.font = size + 'px ' + font;
+  return prologueMeter.measureText(str).width;
+}
+function preparePrologueLine(str, size, font, paraIdx, group, paraWords, stateCursor) {
+  const div = document.createElement('div');
+  const c = document.createElement('canvas');
+  const ctx2 = c.getContext('2d', { willReadFrequently: true });
+  const w = measurePrologue(str, size, font);
+  const pad = size * 0.36;
+  const ratio = Math.min(2, window.devicePixelRatio || 2);
+  div.className = 'prologue-row';
+  div.setAttribute('aria-label', str);
+  div.style.width = Math.ceil(w) + 'px';
+  group.append(div);
+  div.append(c);
+  c.width = Math.ceil((w + 2 * pad) * ratio);
+  c.height = Math.ceil(size * 2 * ratio);
+  c.style.width = (c.width / ratio) + 'px';
+  c.style.height = (c.height / ratio) + 'px';
+  ctx2.scale(ratio, ratio);
+  ctx2.font = size + 'px ' + font;
+  ctx2.fillStyle = paraIdx === 6 ? '#241309' : '#41271a';
+  ctx2.fillText(str, pad, size * 1.27);
+
+  const W = c.width;
+  const H = c.height;
+  const ink = ctx2.getImageData(0, 0, W, H);
+  const out = ctx2.createImageData(W, H);
+  const a = ink.data;
+  const b = out.data;
+  const times = new Float32Array(W * H).fill(Infinity);
+  const buckets = Array.from({ length: W + 1 }, () => []);
+  // Wet ink propagates through connected strokes before drying into warm sepia
+  for (let x = 0; x < W; x++) {
+    for (let y = 0; y < H; y++) {
+      const k = y * W + x;
+      if (!a[k * 4 + 3]) continue;
+      const baseline = x + (y - H * 0.51) * 0.29;
+      times[k] = Math.min(
+        baseline + size * 0.2,
+        Math.min(times[k - 1] ?? Infinity, times[k - W] ?? Infinity, times[k - W - 1] ?? Infinity, times[k + W - 1] ?? Infinity) + 0.82
+      );
+      times[k] = Math.max(baseline - size * 0.21, times[k]);
+    }
+  }
+  for (let x = 0; x < W; x++) {
+    for (let y = H - 1; y >= 0; y--) {
+      const k = y * W + x;
+      if (!a[k * 4 + 3]) continue;
+      times[k] = Math.min(times[k], (times[k + W] ?? Infinity) + 0.9);
+      buckets[Math.min(W, Math.max(0, Math.round(times[k])))].push(k * 4);
+    }
+  }
+  ctx2.clearRect(0, 0, W, H);
+
+  let prev = -1;
+  let dry = -1;
+  function draw(t) {
+    const end = t >= 1 ? W : Math.floor(clamp(t, 0, 1) * W);
+    const settleAt = t >= 1 ? W : end - Math.round(size * 1.3);
+    if (end === prev && settleAt === dry) return;
+    for (let x = prev + 1; x <= end; x++) {
+      for (const k of buckets[x]) {
+        b[k] = 28; b[k + 1] = 13; b[k + 2] = 6; b[k + 3] = a[k + 3];
+      }
+    }
+    for (let x = Math.max(0, dry + 1); x <= settleAt; x++) {
+      for (const k of buckets[x]) {
+        b[k] = a[k]; b[k + 1] = a[k + 1]; b[k + 2] = a[k + 2];
+      }
+    }
+    ctx2.putImageData(out, 0, 0);
+    prev = end;
+    dry = settleAt;
+  }
+
+  // Bind every word token 1:1 to exact pt-PT WordBoundary timestamps (in paragraph-local ms)
+  const parts = Array.from(str.matchAll(/[^\s,.:?]+|[,.?:]|\s+/g));
+  const stops = [];
+  let from = 0;
+  for (let pi = 0; pi < parts.length; pi++) {
+    const partMatch = parts[pi];
+    const v = partMatch[0];
+    let to = (pad + measurePrologue(str.slice(0, partMatch.index + v.length), size, font)) / (w + 2 * pad);
+    if (partMatch.index + v.length === str.length) to = 1;
+    if (/^\s+$/.test(v)) {
+      const nextWord = paraWords[stateCursor.wordIdx];
+      const nextStart = nextWord ? nextWord[1] : stateCursor.time + 60;
+      const start = stateCursor.time;
+      const duration = Math.max(20, nextStart - start);
+      stops.push({ from, to, start, duration, pen: false });
+      stateCursor.time = Math.max(stateCursor.time, start + duration);
+      from = to;
+    } else if (/^[,.?:]$/.test(v)) {
+      const start = stateCursor.time;
+      const nextWord = paraWords[stateCursor.wordIdx];
+      const avail = nextWord ? Math.max(40, nextWord[1] - start) : 220;
+      const duration = v === '?' ? Math.min(260, avail) : Math.min(110, avail * 0.7);
+      stops.push({ from, to, start, duration: Math.max(35, duration), pen: true });
+      stateCursor.time = start + Math.max(35, duration);
+      from = to;
+    } else {
+      const tw = paraWords[stateCursor.wordIdx++];
+      const start = tw ? tw[1] : stateCursor.time;
+      const duration = tw ? Math.max(48, tw[2]) : Math.max(120, v.length * 60);
+      stops.push({ from, to, start, duration, pen: true });
+      stateCursor.time = Math.max(stateCursor.time, start + duration);
+      from = to;
+    }
+  }
+  const startMs = stops.length ? stops[0].start : 0;
+  const endMs = stops.length ? stops.at(-1).start + stops.at(-1).duration : 0;
+  return { paraIndex: paraIdx, div, draw, stops, startMs, endMs, seen: false, done: false };
+}
+
+function layoutPrologue() {
+  const paras = PROLOGUE_AUDIO.paragraphs;
+  const leftCopy = el('prologueLeafLeft').querySelector('.prologue-copy');
+  const rightCopy = el('prologueLeafRight').querySelector('.prologue-copy');
+  leftCopy.replaceChildren();
+  rightCopy.replaceChildren();
+  prologueState.lines = [];
+  prologueState.paraTotalMs = [];
+  prologueState.singleCol = isMobilePrologue();
+
+  const width = Math.max(220, leftCopy.clientWidth || (window.innerWidth * 0.4));
+  const longest = Math.max(...paras.flatMap(pr => pr.text.split('\n')).map(t => measurePrologue(t, 1, 'Letter')));
+  let size;
+  if (prologueState.singleCol) {
+    size = clamp(width / 14.5, 22, 31);
+  } else {
+    size = Math.min(40, Math.max(21, Math.min((width - 14) / longest, (window.innerHeight - 110) / 19.2)));
+  }
+
+  paras.forEach((pdata, i) => {
+    const box = document.createElement('div');
+    const font = i === 6 ? 'Quill' : 'Letter';
+    const s = i === 6
+      ? Math.min(size * 1.48, (width - 12) / measurePrologue(pdata.text, 1, font))
+      : size;
+    box.className = 'prologue-group' + (i === 6 ? ' is-final' : '');
+    box.style.fontSize = s + 'px';
+    const targetCopy = prologueState.singleCol ? leftCopy : (i < 3 ? leftCopy : rightCopy);
+    targetCopy.append(box);
+
+    const stateCursor = { wordIdx: 0, time: 0 };
+    const put = str => {
+      const line = preparePrologueLine(str, s, font, i, box, pdata.words, stateCursor);
+      prologueState.lines.push(line);
+    };
+    for (const sentence of pdata.text.split('\n')) {
+      let row = '';
+      for (const word of sentence.split(' ')) {
+        const trial = (row ? row + ' ' : '') + word;
+        if (row && measurePrologue(trial, s, font) > width - 12) {
+          put(row);
+          row = word;
+        } else {
+          row = trial;
+        }
+      }
+      if (row) put(row);
+    }
+    const paraLines = prologueState.lines.filter(l => l.paraIndex === i);
+    const maxLineEnd = paraLines.length ? Math.max(...paraLines.map(l => l.endMs)) : 0;
+    const spokenEnd = Math.max(pdata.endMs || 0, maxLineEnd);
+    prologueState.paraTotalMs[i] = spokenEnd + (pdata.pauseAfter || 500);
+  });
+}
+
+function scrollPrologueToLine(line, instant = false) {
+  if (!line || (!instant && performance.now() < prologueState.manualUntil)) return;
+  if (prologue.scrollHeight <= prologue.clientHeight + 8) return;
+  const rect = line.div.getBoundingClientRect();
+  const topBound = prologueState.singleCol ? window.innerHeight * 0.18 : 16;
+  const botBound = prologueState.singleCol ? window.innerHeight * 0.72 : window.innerHeight * 0.88;
+  if (instant || rect.bottom > botBound || rect.top < topBound) {
+    const target = clamp(
+      prologue.scrollTop + rect.top - window.innerHeight * (prologueState.singleCol ? 0.42 : 0.46),
+      0,
+      Math.max(0, prologue.scrollHeight - prologue.clientHeight)
+    );
+    prologue.scrollTo({ top: target, behavior: (instant || isStill()) ? 'instant' : 'smooth' });
+  }
+}
+
+function startProloguePara(idx) {
+  const paras = PROLOGUE_AUDIO.paragraphs;
+  if (idx >= paras.length) {
+    onPrologueComplete();
+    return;
+  }
+  prologueState.para = idx;
+  prologueState.paraMs = 0;
+  prologueState.audioPara = idx;
+  prologueState.audioFailed = false;
+  for (const l of prologueState.lines) {
+    if (l.paraIndex < idx && !l.done) {
+      l.draw(1);
+      l.done = true;
+    }
+  }
+  const firstLine = prologueState.lines.find(l => l.paraIndex === idx);
+  if (firstLine && prologueState.singleCol) {
+    firstLine.seen = true;
+    scrollPrologueToLine(firstLine, idx === 0);
+  }
+  const myToken = prologueState.token;
+  const pdata = paras[idx];
+  prologueVoice.onended = null;
+  prologueVoice.onerror = null;
+  prologueVoice.pause();
+  prologueVoice.src = pdata.file;
+  prologueVoice.currentTime = 0;
+  prologueVoice.volume = (opt.mute || opt.voiceMute) ? 0 : clamp(opt.voice / 100, 0, 1);
+  prologueVoice.defaultPlaybackRate = prologueVoice.playbackRate = opt.voiceRate || 1.0;
+  prologueVoice.preservesPitch = true;
+  prologueVoice.onended = () => {
+    if (myToken !== prologueState.token) return;
+    bgmSyncVolumes();
+  };
+  prologueVoice.onerror = () => {
+    if (myToken !== prologueState.token) return;
+    prologueState.audioFailed = true;
+    bgmSyncVolumes();
+  };
+  const playPromise = prologueVoice.play();
+  if (playPromise && typeof playPromise.then === 'function') {
+    playPromise.then(() => {
+      if (myToken !== prologueState.token) { prologueVoice.pause(); return; }
+      bgmSyncVolumes();
+    }).catch(() => {
+      if (myToken === prologueState.token) {
+        prologueState.audioFailed = true;
+        bgmSyncVolumes();
+      }
+    });
+  }
+}
+
+function onPrologueComplete() {
+  prologueState.finished = true;
+  prologueState.para = PROLOGUE_AUDIO.paragraphs.length;
+  setPrologueScratch(0);
+  for (const l of prologueState.lines) {
+    if (!l.done) { l.draw(1); l.done = true; }
+  }
+  el('prologueSkip').hidden = true;
+  const pf = el('prologueFooter');
+  if (pf) pf.classList.add('is-ready');
+  const goBtn = el('prologueGo');
+  if (goBtn) {
+    goBtn.disabled = false;
+    goBtn.removeAttribute('tabindex');
+  }
+  if (prologueState.singleCol && prologue.scrollHeight > prologue.clientHeight + 8) {
+    prologue.scrollTo({ top: prologue.scrollHeight - prologue.clientHeight, behavior: isStill() ? 'instant' : 'smooth' });
+  }
+  bgmSyncVolumes();
+}
+
+function advancePrologueParagraph() {
+  if (!prologueState.active || prologueState.finished) return;
+  prologueState.manualUntil = 0;
+  const nextIdx = prologueState.para + 1;
+  if (nextIdx >= PROLOGUE_AUDIO.paragraphs.length) finishPrologue();
+  else startProloguePara(nextIdx);
+}
+
+function finishPrologue() {
+  if (!prologueState.active) return;
+  prologueVoice.onended = null;
+  prologueVoice.pause();
+  onPrologueComplete();
+}
+
+function enterStoryFromPrologue() {
+  if (!prologueState.active) return;
+  closePrologue();
+  start([]);
+}
+
+function prologueTick(now) {
+  prologueState.frame = 0;
+  if (!prologueState.active || prologue.hidden) {
+    setPrologueScratch(0);
+    return;
+  }
+  const dt = Math.min(80, Math.max(0, now - prologueState.lastTick));
+  prologueState.lastTick = now;
+  if (!prologueState.finished && !document.hidden && !modal.open) {
+    const i = prologueState.para;
+    const rate = opt.voiceRate || 1.0;
+    const audioDriving = prologueState.audioPara === i
+      && !prologueState.audioFailed
+      && !prologueVoice.paused
+      && !prologueVoice.ended
+      && prologueVoice.readyState >= 2;
+    if (audioDriving) {
+      prologueState.paraMs = Math.max(prologueState.paraMs, prologueVoice.currentTime * 1000);
+    } else {
+      prologueState.paraMs += dt * rate;
+    }
+    const paraMs = prologueState.paraMs;
+    const paraLines = prologueState.lines.filter(l => l.paraIndex === i);
+    let penActive = false;
+    for (const l of paraLines) {
+      if (l.done) continue;
+      if (paraMs >= l.endMs) {
+        l.draw(1);
+        l.done = true;
+        continue;
+      }
+      if (paraMs < l.startMs) break;
+      if (!l.seen) {
+        l.seen = true;
+        scrollPrologueToLine(l);
+      }
+      let activeStop = null;
+      let lastEndedTo = 0;
+      for (const s of l.stops) {
+        if (paraMs >= s.start + s.duration) {
+          lastEndedTo = s.to;
+        } else if (paraMs >= s.start) {
+          activeStop = s;
+          break;
+        } else {
+          break;
+        }
+      }
+      if (activeStop) {
+        const u = clamp((paraMs - activeStop.start) / Math.max(1, activeStop.duration), 0, 1);
+        l.draw(activeStop.from + (activeStop.to - activeStop.from) * (u + 0.02 * Math.sin(6.283 * u)));
+        if (activeStop.pen && u > 0 && u < 1) penActive = true;
+      } else if (lastEndedTo > 0) {
+        l.draw(lastEndedTo);
+      }
+      break;
+    }
+    setPrologueScratch(penActive ? (0.35 + 0.65 * Math.sin(paraMs * 0.045) ** 2) : 0);
+
+    const audioDone = prologueState.audioFailed || prologueVoice.ended || prologueVoice.paused || opt.mute || opt.voiceMute;
+    if (paraMs >= (prologueState.paraTotalMs[i] || 0) && audioDone) {
+      startProloguePara(i + 1);
+    }
+  } else {
+    setPrologueScratch(0);
+  }
+  if (!prologueState.finished) {
+    prologueState.frame = requestAnimationFrame(prologueTick);
+  }
+}
+
+async function openPrologue() {
+  getSoundContext();
+  closePrologue();
+  const myToken = ++prologueState.token;
+  prologueState.active = true;
+  prologueState.finished = false;
+  prologueState.para = 0;
+  prologueState.paraMs = 0;
+  prologueState.manualUntil = 0;
+  modalReturnFocus = null;
+  home.hidden = true;
+  game.hidden = true;
+  if (modal.open) {
+    wasPlayingBeforeModal = false;
+    dialogSection = '';
+    modal.close();
+  }
+  prologue.hidden = false;
+  prologue.scrollTop = 0;
+  document.activeElement?.blur();
+  const pf = el('prologueFooter');
+  if (pf) pf.classList.remove('is-ready');
+  const goBtn = el('prologueGo');
+  if (goBtn) {
+    goBtn.disabled = true;
+    goBtn.setAttribute('tabindex', '-1');
+  }
+  el('prologueSkip').hidden = false;
+  syncDustLoop();
+  // Keep v4.7 BGM (bgm_01_prologue) smoothly flowing into Act 0 instead of reference's bell BGM
+  if (AUDIO_CONFIG.bgm['0']) bgmSetTrack(AUDIO_CONFIG.bgm['0'], 0);
+  ensurePrologueScratch();
+  // Ensure calligraphy fonts are loaded before canvas glyph measurement
+  try {
+    await Promise.race([
+      Promise.all(['Letter', 'Quill'].map(f => document.fonts.load('36px ' + f))),
+      new Promise(res => setTimeout(res, 650))
+    ]);
+  } catch {}
+  if (myToken !== prologueState.token || !prologueState.active) return;
+  layoutPrologue();
+  if (isStill()) {
+    onPrologueComplete();
+    return;
+  }
+  startProloguePara(0);
+  prologueState.lastTick = performance.now();
+  prologueState.frame = requestAnimationFrame(prologueTick);
+}
+
+function closePrologue() {
+  prologueState.token++;
+  prologueState.active = false;
+  prologueState.finished = false;
+  prologueState.audioPara = -1;
+  cancelAnimationFrame(prologueState.frame);
+  prologueState.frame = 0;
+  clearTimeout(prologueState.resizeTimer);
+  setPrologueScratch(0);
+  prologueVoice.onended = null;
+  prologueVoice.onerror = null;
+  prologueVoice.pause();
+  prologue.hidden = true;
+  bgmSyncVolumes();
+  syncDustLoop();
+}
+
+el('prologueSkip').addEventListener('click', (e) => {
+  e.stopPropagation();
+  finishPrologue();
+});
+el('prologueGo').addEventListener('click', (e) => {
+  e.stopPropagation();
+  enterStoryFromPrologue();
+});
+prologue.addEventListener('click', (e) => {
+  if (e.target.closest('button') || getSelection().toString()) return;
+  if (!prologueState.finished) advancePrologueParagraph();
+  else enterStoryFromPrologue();
+});
+for (const ev of ['wheel', 'touchmove']) {
+  prologue.addEventListener(ev, () => {
+    prologueState.manualUntil = performance.now() + 2500;
+  }, { passive: true });
+}
+
+function menu({ cover = false } = {}) {
+  closePrologue();
   clearStage();
   cancelEnding();
   autosave();
@@ -1744,24 +2852,48 @@ function menu() {
   stopVoice();
   stopAmbience();
   stopSting();
-  prevBgmBeforeArchive = '';
+  prevBgmBeforeArchive = null;
   bgmStop(0.5);
   r = null;
   reading.readingHistory = [];
   reading.focusedIndex = reading.unlockedIndex = -1;
   home.hidden = false;
+  home.dataset.phase = cover ? 'cover' : 'menu';
+  if (homeEnterHint) {
+    homeEnterHint.innerHTML = cover ? '按 <kbd>Enter</kbd> 展开选项' : '按 <kbd>Enter</kbd> 开始游戏';
+  }
   game.hidden = true;
-  resume.disabled = !read('auto');
+  const autoSaveData = normalizeSave(read('auto'));
+  let autoValid = false;
+  try {
+    autoValid = !!(autoSaveData && autoSaveData.version === 1 && Array.isArray(autoSaveData.path) && autoSaveData.path.every(Number.isInteger) && Number.isInteger(autoSaveData.p) && autoSaveData.p >= 0 && readPage(autoSaveData.path).page.blocks[autoSaveData.p]);
+  } catch {}
+  resume.disabled = !autoValid;
   resume.title = resume.disabled ? '暂无自动存档' : '从上次自动保存处继续';
   syncDustLoop();
   if (AUDIO_CONFIG.home) bgmSetTrack(AUDIO_CONFIG.home, 0);
+  warmUpcomingBgm('');
 }
 
 onkeydown = keyboard;
 addEventListener('pagehide', autosave);
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) autosave();
-  else recordEnding();
+  if (document.hidden) {
+    autosave();
+    if (prologueState.active) {
+      setPrologueScratch(0);
+      if (!prologueVoice.paused) prologueVoice.pause();
+    }
+  } else {
+    recordEnding();
+    ensureStageTick();
+    if (prologueState.active && !prologueState.finished) {
+      prologueState.lastTick = performance.now();
+      if (prologueState.audioPara === prologueState.para && !prologueVoice.ended && !prologueState.audioFailed) {
+        prologueVoice.play().catch(() => {});
+      }
+    }
+  }
   syncDustLoop();
 });
 
@@ -1770,12 +2902,13 @@ function show(title, html) {
   dialogSection = title;
   const wasOpen = modal.open;
   if (!wasOpen) {
-    paused = !voice.paused;
+    modalReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    wasPlayingBeforeModal = !voice.paused;
     voice.pause();
     modal.showModal();
     playSfxById('ui_modal', 0.40);
   }
-  panel.innerHTML = '<h2>' + title + '</h2>' + html;
+  panel.innerHTML = '<h2 id="modalHeading">' + title + '</h2>' + html;
   const scroller = el('modalScroll');
   if (scroller) {
     scroller.scrollTop = 0;
@@ -1787,66 +2920,112 @@ modal.onclose = () => {
   stopAlbumAudio();
   dialogSection = '';
   playSfxById('ui_modal', 0.30, { rate: 0.92 });
-  if (prevBgmBeforeArchive) {
-    const backTrack = prevBgmBeforeArchive;
-    prevBgmBeforeArchive = '';
-    if (backTrack !== track) bgmSetTrack(backTrack, 0);
+  if (prevBgmBeforeArchive !== null) {
+    const prev = prevBgmBeforeArchive;
+    prevBgmBeforeArchive = null;
+    const backUrl = typeof prev === 'string' ? prev : prev.url;
+    const backOffset = typeof prev === 'string' ? 0 : (prev.offset || 0);
+    if (!backUrl) bgmStop(0.5);
+    else if (backUrl !== track) bgmSetTrack(backUrl, backOffset);
   }
-  if (paused && part >= 0) voice.play().catch(() => {});
-  paused = false;
-  document.activeElement?.blur();
+  if (wasPlayingBeforeModal && part >= 0) voice.play().catch(() => {});
+  wasPlayingBeforeModal = false;
+  const target = modalReturnFocus;
+  modalReturnFocus = null;
+  if (target) restoreFocusSafe(target);
+  else document.activeElement?.blur();
+  ensureStageTick();
   recordEnding();
 };
 onresize = () => {
   if (r) { size(); fitScene(); }
+  if (prologueState.active && !prologue.hidden) {
+    clearTimeout(prologueState.resizeTimer);
+    prologueState.resizeTimer = setTimeout(() => {
+      if (!prologueState.active || prologue.hidden) return;
+      const curPara = prologueState.para;
+      const curMs = prologueState.paraMs;
+      const wasDone = prologueState.finished;
+      layoutPrologue();
+      if (wasDone) {
+        for (const l of prologueState.lines) { l.draw(1); l.done = true; }
+      } else {
+        for (const l of prologueState.lines) {
+          if (l.paraIndex < curPara) { l.draw(1); l.done = true; }
+          else if (l.paraIndex === curPara && l.endMs <= curMs) { l.draw(1); l.done = true; }
+        }
+        const activeLine = prologueState.lines.find(l => l.paraIndex === curPara && !l.done) || prologueState.lines.at(-1);
+        scrollPrologueToLine(activeLine, true);
+      }
+    }, 180);
+  }
 };
 document.querySelector('article').addEventListener('click', event => {
   if (event.target.matches('article,#readingBody')) forward();
 });
 
 // ---------- Scene & Music ----------
-function renderFrame(i, live) {
+function renderFrame(i, live, musicOffset = 0) {
   const route = nodes[r.id].route;
   const t = r.page.blocks[i].text;
   const pLocal = i + (r.id === bookId ? questions + 1 : (r.id === guestId ? visitor + 1 : 0));
   const frames = r.frames ||= [];
   const existing = frames[i];
+  const rawRef = rawBlockRef(r, i);
+  const blockKey = rawRef.pos >= 0 ? rawRef.originalId + '#' + rawRef.pos : '';
+  const hasBlockOverride = Object.hasOwn(BLOCK_SCENE_OVERRIDES, blockKey);
+  const hasNodeOverride = Object.hasOwn(SCENE_OVERRIDES, r.id);
   const chapterText = r.page.title + ' ' + t;
   let j = ({ 序: 0, A: 3, BC: r.id === 'B-02' ? 5 : 0, B: 5, C: 6, D: 9, E: 11 })[route];
-  if (route === '序') j = pLocal >= 29 ? 12 : 0;
-  else {
+  if (hasBlockOverride) {
+    j = BLOCK_SCENE_OVERRIDES[blockKey];
+  } else if (hasNodeOverride) {
+    j = SCENE_OVERRIDES[r.id];
+  } else if (existing) {
+    j = existing.scene;
+  } else if (route === '序') {
+    j = pLocal >= 29 ? 12 : 0;
+  } else {
     for (const [re, k] of [[/孔塞桑巷|阁楼/, 0], [/港口|船舶|流放|码头/, 8], [/教堂|弥撒|祈祷/, 7], [/剧院|后台|舞台|剧场/, 4], [/财政局|办公室|警察局/, 2], [/街道|广场|街头/, 1], [/纸鸢|竹篾|书房/, 10], [/病床|卧室|汤碗/, 5], [/画像|画室/, 11]]) {
       if (re.test(chapterText)) { j = k; break; }
     }
+    if (route === 'D' && /烫手|等粥|马尔克斯/.test(chapterText)) j = 0;
   }
-  if (route === 'D' && /烫手|等粥|马尔克斯/.test(chapterText)) j = 0;
   const m = existing ? existing.music : Math.max(0, ' ABCDE'.indexOf(route));
-  if (existing) {
-    j = existing.scene;
+  if (existing && !hasBlockOverride && !hasNodeOverride) {
+    // Keep existing persisted scene for non-overridden frames
   } else {
-    frames[i] = { scene: j, music: m };
+    frames[i] = { ...(existing || {}), scene: j, music: m };
   }
   if (place !== j) {
     place = j;
     fitScene();
     const sceneUrl = j === 12
-      ? asset('cover.png')
+      ? 'assets/images/cover.webp'
       : ('assets/images/places/place_' + String(j).padStart(2, '0') + '.webp');
     scene.style.backgroundImage = 'url(' + sceneUrl + ')';
     scene.style.backgroundSize = 'cover';
     scene.style.backgroundPosition = 'center';
     scene.getAnimations().forEach(a => a.cancel());
-    if (!opt.reduced) scene.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 530 });
+    if (!isStill()) scene.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 530 });
   }
   performParagraph(r, i, live);
-  const bgmUrl = AUDIO_CONFIG.byNode?.[r.id] || AUDIO_CONFIG.bgm[String(m)] || asset('m' + m + '.wav');
-  if (bgmUrl !== track) bgmSetTrack(bgmUrl, 0);
+  const bgmUrl = AUDIO_CONFIG.byNode?.[r.id] || AUDIO_CONFIG.bgm[String(m)] || '';
+  if (bgmUrl && bgmUrl !== track) bgmSetTrack(bgmUrl, musicOffset);
+  warmUpcomingBgm(r.id);
   if (live) {
-    const cues = AUDIO_CONFIG.blockSfx?.[r.id + '#' + i];
+    const cues = rawRef.pos >= 0 ? AUDIO_CONFIG.blockSfx?.[rawRef.originalId + '#' + rawRef.pos] : null;
     if (cues?.length) {
       for (const cue of cues) {
-        if (cue.delayMs) setTimeout(() => playSfxById(cue.id, cue.gain ?? 1), cue.delayMs);
-        else playSfxById(cue.id, cue.gain ?? 1);
+        if (cue.delayMs) {
+          const tid = setTimeout(() => {
+            sfxTimers.delete(tid);
+            playSfxById(cue.id, cue.gain ?? 1);
+          }, cue.delayMs);
+          sfxTimers.add(tid);
+        } else {
+          playSfxById(cue.id, cue.gain ?? 1);
+        }
       }
     }
   }
@@ -1865,7 +3044,7 @@ function settings() {
     ['voice', '人物对白', 0, 100, 1],
     ['voiceRate', '配音语速', 0.8, 1.3, 0.05],
     ['music', '背景音乐', 0, 100, 1],
-    ['fx', '音效（铃声/翻页/环境）', 0, 100, 1],
+    ['fx', '音效（钟声/翻页/环境）', 0, 100, 1],
     ['mute', '全部静音'],
     ['reduced', '减少动态效果']
   ].map(([k, name, min, max, step]) =>
@@ -1898,7 +3077,7 @@ function resetSettings() {
   settings();
 }
 async function aboutLicense() {
-  show('关于与字体许可', '<p><strong>《满大人的铃》V4.4</strong> · 五线合编 Seed-Audio 1.5 全量配音互动文学游戏</p><p>正文字体采用「霞鹜文楷 / LXGW WenKai」（基于 SIL Open Font License 1.1 子集化用于网页渲染）。</p><pre id="licenseText" class="license-pre">正在加载许可文本…</pre><div class="panel-actions"><button type="button" onclick="settings()">返回设置</button></div>');
+  show('关于与字体许可', '<p><strong>《凡夫俗子》V4.7</strong> · 五线合编 Seed-Audio 1.5 全量配音互动文学游戏</p><p>正文字体采用「霞鹜文楷 / LXGW WenKai」，封面与文学序幕采用「马善政毛笔楷书 / Ma Shan Zheng」「Allura」「Pinyon Script」（均基于 SIL Open Font License 1.1 开源许可）。</p><pre id="licenseText" class="license-pre">正在加载许可文本…</pre><div class="panel-actions"><button type="button" onclick="settings()">返回设置</button></div>');
   try {
     const res = await fetch('assets/fonts/OFL-LICENSE.txt');
     el('licenseText').textContent = res.ok ? await res.text() : '请查阅项目目录 assets/fonts/OFL-LICENSE.txt';
@@ -1911,7 +3090,7 @@ async function aboutLicense() {
 function restore(s) {
   try {
     s = normalizeSave(s);
-    if (!s || s.version !== 1 || !Array.isArray(s.path) || !s.path.every(Number.isInteger) || !readPage(s.path).page.blocks[s.p]) throw Error();
+    if (!s || s.version !== 1 || !Array.isArray(s.path) || !s.path.every(Number.isInteger) || !Number.isInteger(s.p) || s.p < 0 || !readPage(s.path).page.blocks[s.p]) throw Error();
     start(s.path, Number(s.p), s);
   } catch {
     askAlert('读取失败', '无法读取此存档，文件可能已损坏或版本不兼容。');
@@ -1946,13 +3125,15 @@ function slots() {
     }
     try {
       const s = normalizeSave(raw);
+      if (!s || s.version !== 1 || !Array.isArray(s.path) || !s.path.every(Number.isInteger) || !Number.isInteger(s.p) || s.p < 0) throw Error();
       const savedState = readPage(s.path);
+      if (!savedState.page.blocks[s.p]) throw Error();
       const title = safeTitle(savedState);
       div.append((j ? j + '　' : '自动　') + title + ' · 第' + (s.p + 1) + '段', document.createElement('br'), s.date || '', document.createElement('br'));
       add('读取', () => restore(s));
       add('导出', () => {
         const a = document.createElement('a');
-        a.download = '满大人的铃-' + j + '.json';
+        a.download = '凡夫俗子-' + j + '.json';
         a.href = URL.createObjectURL(new Blob([JSON.stringify(s)], { type: 'application/json' }));
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 5000);
@@ -1974,15 +3155,15 @@ function slots() {
 // ---------- Literary Sources (Cleaned Copy + Stable Wikisource Link) ----------
 function books(all, selectedRoute) {
   const items = [
-    ['埃萨·德·克罗兹《满大人》· 第一章', 'Para que tu herdes os seus cabedaes infindaveis, basta que toques essa campainha, posta a teu lado, sobre um livro.', '要继承他无尽的财富，你只须摇响身旁放在书上的那只小铃。', '一只铃把遥远陌生人的性命和眼前的财富连在一起。', 'https://www.gutenberg.org/cache/epub/16384/pg16384-images.html'],
-    ['马查多·德·阿西斯《男看护》· 第176页', 'Naquele mês de agosto de 1859, recebeu ele uma carta de um vigário de certa vila do interior', '1859 年八月，他收到内地某个镇上一位神父的信。', '一份看护工作让普通人走进一间封闭的病房。', 'https://pt.wikisource.org/wiki/Página:Várias_histórias.djvu/176'],
+    ['埃萨·德·克罗兹《满大人》· 第一章', 'Para que tu herdes os seus cabedaes infindaveis, basta que toques essa campainha, posta a teu lado, sobre um livro.', '要继承他无尽的财富，你只须敲响身旁放在书上的那只小钟。', '一只钟把遥远陌生人的性命和眼前的财富连在一起。', 'https://www.gutenberg.org/cache/epub/16384/pg16384-images.html'],
+    ['马查多·德·阿西斯《男看护》· 第176页', 'Naquele mês de agosto de 1859, recebeu ele uma carta de um vigário de certa vila do interior...', '1859 年八月，他收到内地某个镇上一位神父的信。', '一份看护工作让普通人走进一间封闭的病房。', 'https://pt.wikisource.org/wiki/Página:Várias_histórias.djvu/176'],
     ['陀思妥耶夫斯基《罪与罚》· 第六部（英译本）', 'Aren’t you half expiating your crime by facing the suffering?', '你肯面对苦难，难道不已赎了一半的罪吗？', '坦白与承担后果之间，还隔着怎样的一步？', 'https://www.gutenberg.org/cache/epub/2554/pg2554-images.html'],
     ['蒲松龄《聊斋志异》· 卷四《续黄粱》', '福建曾孝廉，捷南宮時，與二三同年，遨遊郭外。', '', '借梦中的另一重身份，重新看待清醒时的欲望。', 'https://zh.wikisource.org/wiki/%E8%81%8A%E9%BD%8B%E8%AA%8C%E7%95%B0/%E7%AC%AC04%E5%8D%B7/%E7%BA%8C%E9%BB%83%E6%A2%81'],
     ['奥斯卡·王尔德《道林·格雷的画像》· 第二章', 'I shall grow old, and horrible, and dreadful. But this picture will remain always young.', '我会老去，变得丑陋、可怕。这幅画却会永远年轻。', '人的容貌和画布上的时间，哪一个能留下行为的痕迹？', 'https://www.gutenberg.org/cache/epub/174/pg174-images.html']
   ];
   const route = all ? '' : (selectedRoute || nodes[r.id].route);
-  if (all && AUDIO_CONFIG.archive && track !== AUDIO_CONFIG.archive) {
-    if (!prevBgmBeforeArchive) prevBgmBeforeArchive = track || (!r ? AUDIO_CONFIG.home : '');
+  if (AUDIO_CONFIG.archive && track !== AUDIO_CONFIG.archive) {
+    if (prevBgmBeforeArchive === null) prevBgmBeforeArchive = { url: track || (!r ? AUDIO_CONFIG.home : ''), offset: track ? bgmCurrentTime() : 0 };
     bgmSetTrack(AUDIO_CONFIG.archive, 0);
   }
   const routeMap = { 序: [0], A: [0], BC: [1, 2], B: [1], C: [2], D: [3, 0], E: [4, 0] };
@@ -2000,7 +3181,7 @@ const ctx = dust.getContext('2d');
 const points = Array.from({ length: 58 }, () => [Math.random(), Math.random(), Math.random()]);
 let dustFrame = 0;
 function syncDustLoop() {
-  const shouldRun = !game.hidden && !document.hidden && !opt.reduced;
+  const shouldRun = (!game.hidden || !prologue.hidden) && !document.hidden && !isStill();
   if (shouldRun && !dustFrame) {
     dustFrame = requestAnimationFrame(draw);
   } else if (!shouldRun && dustFrame) {
@@ -2011,7 +3192,7 @@ function syncDustLoop() {
 }
 function draw(ms) {
   dustFrame = 0;
-  if (game.hidden || document.hidden || opt.reduced) {
+  if ((game.hidden && prologue.hidden) || document.hidden || isStill()) {
     ctx.clearRect(0, 0, dust.width, dust.height);
     return;
   }
@@ -2073,22 +3254,39 @@ function readPage(a) {
   return state;
 }
 
-// Unlock Web Audio & start home theme on first user interaction
-for (const evt of ['pointerdown', 'keydown']) {
-  addEventListener(evt, () => {
-    if (soundContext?.state === 'suspended') soundContext.resume().catch(() => {});
-    if (!r && !home.hidden && AUDIO_CONFIG.home && !bgmMixer.source && bgmMixer.pair[bgmMixer.activeIdx].paused && !modal.open) {
-      bgmSetTrack(AUDIO_CONFIG.home, 0);
+// Unlock Web Audio & start BGM on very first interaction anywhere on page
+function unlockAudioFromGesture() {
+  if (soundContext?.state === 'suspended') {
+    soundContext.resume().then(() => {
+      bgmMixer.pendingResume = false;
+      bgmSyncVolumes();
+    }).catch(() => {});
+  }
+  const fb = bgmMixer.pair[bgmMixer.activeIdx];
+  if (bgmMixer.usingFallback && bgmMixer.url && fb.paused && !modal.open && !el('earned').open) {
+    const p = fb.play();
+    if (p && typeof p.then === 'function') {
+      p.then(() => { bgmMixer.pendingResume = false; bgmSyncVolumes(); }).catch(() => {});
     }
-  }, { passive: true });
+  } else if (!r && !home.hidden && AUDIO_CONFIG.home && !bgmMixer.source && fb.paused && !modal.open && !el('earned').open && !bgmPending.has(AUDIO_CONFIG.home) && bgmMixer.url !== AUDIO_CONFIG.home) {
+    bgmSetTrack(AUDIO_CONFIG.home, 0);
+  }
+}
+for (const evt of ['pointerdown', 'pointerup', 'click', 'touchstart', 'touchend', 'keydown']) {
+  document.addEventListener(evt, unlockAudioFromGesture, { capture: true, passive: true });
 }
 
-// Initialize app & dismiss boot loader
+// Initialize app & dismiss boot loader after cover fonts are ready (bounded timeout)
 document.fonts.ready.then(() => { if (r) size(); });
 size();
-menu();
-const loader = el('bootLoader');
-if (loader) {
-  loader.classList.add('done');
-  setTimeout(() => loader.remove(), 350);
-}
+Promise.race([
+  Promise.all(['Brush', 'Quill'].map(f => document.fonts.load('36px ' + f))),
+  new Promise(res => setTimeout(res, 600))
+]).catch(() => {}).finally(() => {
+  menu({ cover: true });
+  const loader = el('bootLoader');
+  if (loader) {
+    loader.classList.add('done');
+    setTimeout(() => loader.remove(), 350);
+  }
+});

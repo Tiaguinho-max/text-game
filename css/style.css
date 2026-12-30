@@ -3,13 +3,27 @@
   src: url('../assets/fonts/Manuscript.woff') format('woff');
   font-display: swap;
 }
+@font-face {
+  font-family: Brush;
+  src: url('../assets/fonts/Brush.ttf') format('truetype');
+  font-display: swap;
+}
+@font-face {
+  font-family: Letter;
+  src: url('../assets/fonts/Letter.ttf') format('truetype');
+  font-display: swap;
+}
+@font-face {
+  font-family: Quill;
+  src: url('../assets/fonts/Quill.ttf') format('truetype');
+  font-display: swap;
+}
 
 :root {
   --ink: #352318;
   --ink-soft: #5c4230;
   --red: #863c29;
   --gold: #e5c18b;
-  --rule: #a58a62;
   --pen: 'Manuscript', 'Kaiti SC', KaiTi, Georgia, 'Songti SC', serif;
   --attic: url('../assets/images/attic.webp');
   --paper-home: url('../assets/images/paper-home.webp');
@@ -76,7 +90,7 @@ button:disabled {
 }
 
 /* Shared fixed layers */
-#home, #game, #dust {
+#home, #prologue, #game, #dust {
   position: fixed;
   inset: 0;
 }
@@ -110,38 +124,65 @@ button:disabled {
   filter: drop-shadow(0 9px 14px rgba(20, 11, 6, .5));
 }
 
-#home small {
-  display: inline-block;
-  color: var(--ink);
-  letter-spacing: .18em;
-  white-space: nowrap;
-  font-size: clamp(11px, 1.2vw, 14px);
-}
-#home small::before {
-  content: "";
-  display: inline-block;
-  width: clamp(18px, 3vw, 42px);
-  height: 1px;
-  background: currentColor;
-  vertical-align: middle;
-  margin-right: 12px;
-}
-
-#home h1 {
-  font-size: clamp(38px, 6.2vw, 88px);
-  font-weight: 500;
-  letter-spacing: .14em;
-  margin: 16px 0 14px;
-  color: var(--ink);
+#home h1.home-title {
+  margin: 8px 0 28px;
+  color: #281508;
   text-shadow: none;
+  font-weight: 400;
+}
+#home h1.home-title .title-zh {
+  display: block;
+  font-family: Brush, var(--pen);
+  font-weight: 400;
+  font-size: clamp(42px, min(11vw, 15vh), 108px);
+  letter-spacing: .16em;
+  text-indent: .16em;
+  line-height: 1.18;
+  white-space: nowrap;
+  color: #281508;
+}
+#home h1.home-title .title-zh span {
+  display: inline-block;
+}
+#home h1.home-title .title-pt {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  margin: clamp(4px, 1vh, 10px) auto 0;
+  padding: 0 .35em;
+  font-family: Quill, 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif;
+  font-style: normal;
+  font-weight: 400;
+  font-size: clamp(22px, min(5.2vw, 6.8vh), 50px);
+  letter-spacing: .01em;
+  line-height: 1.42;
+  color: #472712;
 }
 
-#home section p {
-  margin: 0 auto 26px;
-  color: var(--ink);
-  line-height: 1.6;
-  font-size: clamp(13px, 3.4vw, 18px);
-  text-wrap: balance;
+/* Cover-phase calligraphy ink reveal (matching reference) — zero box shift on menu reveal */
+#home[data-phase="cover"] {
+  cursor: pointer;
+}
+#home[data-phase="cover"] section {
+  animation: home-cover-dawn 1.35s .18s both;
+}
+#home[data-phase="cover"] .title-zh span {
+  animation: home-title-ink 1.45s calc(.5s + var(--i) * .27s) both;
+}
+#home[data-phase="cover"] .title-pt {
+  animation: home-title-write 2.35s 2.15s both;
+}
+@keyframes home-cover-dawn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes home-title-ink {
+  from { opacity: 0; filter: blur(9px); }
+  to { opacity: 1; filter: none; }
+}
+@keyframes home-title-write {
+  from { clip-path: polygon(-12% 0, 0 0, -12% 100%, -12% 100%); }
+  to { clip-path: polygon(-12% 0, 113% 0, 101% 100%, -12% 100%); }
 }
 
 .home-actions {
@@ -149,6 +190,21 @@ button:disabled {
   flex-wrap: wrap;
   justify-content: center;
   gap: 2px 14px;
+  transition: opacity .72s ease, transform .72s cubic-bezier(.22, .61, .36, 1), visibility 0s linear 0s;
+}
+/* Pre-reserve exact height & layout in cover phase so parchment box NEVER shifts or jitters */
+#home[data-phase="cover"] .home-actions {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(8px);
+  transition: none;
+}
+#home[data-phase="menu"] .home-actions {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: none;
 }
 
 #home button {
@@ -174,6 +230,271 @@ button:disabled {
   opacity: .32;
   border-bottom-style: dotted;
   cursor: not-allowed;
+}
+.home-enter-hint {
+  position: fixed;
+  left: 50%;
+  bottom: max(18px, calc(env(safe-area-inset-bottom) + 12px));
+  transform: translateX(-50%);
+  z-index: 3;
+  margin: 0;
+  padding: 4px 12px;
+  font-size: 13px;
+  line-height: 1.4;
+  letter-spacing: .16em;
+  white-space: nowrap;
+  color: rgba(243, 219, 179, .82);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, .82);
+  pointer-events: none;
+  animation: home-hint-float 2.8s ease-in-out infinite;
+}
+.home-enter-hint kbd {
+  margin: 0 2px;
+  padding: 0 6px;
+  font-size: 12px;
+  letter-spacing: .06em;
+  color: #f3dbb3;
+  background: rgba(24, 16, 10, .55);
+  border: 1px solid rgba(229, 193, 139, .55);
+  box-shadow: none;
+  border-radius: 3px;
+}
+@keyframes home-hint-float {
+  0%, 100% { transform: translate(-50%, 0); opacity: .74; }
+  50% { transform: translate(-50%, -3px); opacity: 1; }
+}
+body.still .home-enter-hint { animation: none; opacity: .82; }
+@media (prefers-reduced-motion: reduce) {
+  .home-enter-hint { animation: none; opacity: .82; }
+}
+
+/* ---------- Literary Prologue Screen (Attic C-Backdrop + Pure Torn Parchment Book Spread) ---------- */
+#prologue {
+  z-index: 2;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+  background:
+    linear-gradient(rgba(22, 14, 7, 0.65), rgba(14, 9, 5, 0.79)),
+    var(--attic) center / cover no-repeat;
+  color: #372014;
+  user-select: none;
+  cursor: pointer;
+}
+#prologue::-webkit-scrollbar {
+  display: none;
+}
+#prologue:not([hidden]) ~ #dust {
+  width: 100%;
+  height: 100%;
+}
+.prologue-stage {
+  min-height: 100dvh;
+  width: 100%;
+  display: grid;
+  grid-template-rows: minmax(20px, 1fr) auto minmax(14px, 0.75fr) auto;
+  justify-items: center;
+  align-items: center;
+  padding: max(14px, env(safe-area-inset-top)) clamp(12px, 3vw, 40px) max(14px, env(safe-area-inset-bottom));
+}
+/* Pure torn-edge parchment pages ONLY — NO outer rounded leather border underneath */
+.prologue-book {
+  grid-row: 2;
+  width: min(92vw, 1440px);
+  display: flex;
+  align-items: stretch;
+  position: relative;
+  isolation: isolate;
+  filter: drop-shadow(0 14px 20px rgba(7, 3, 0, .72));
+  animation: prologue-near 1.1s cubic-bezier(.22, .61, .36, 1) both;
+}
+@keyframes prologue-near {
+  from { opacity: 0; transform: scale(.95); }
+  to { opacity: 1; transform: none; }
+}
+.prologue-leaf {
+  flex: 1;
+  width: 50%;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(32px, 5.2%, 68px) clamp(24px, 3.8%, 54px);
+  background: var(--paper-folio) center / 100% 100% no-repeat;
+  isolation: isolate;
+}
+/* Soft natural book-gutter shadow inside parchment only */
+.prologue-leaf::before {
+  content: "";
+  position: absolute;
+  inset: 3.4% 2%;
+  background: linear-gradient(90deg, rgba(151, 97, 43, .12), transparent 18%, transparent 74%, rgba(117, 64, 24, .14) 90%, rgba(64, 27, 4, .44));
+  mix-blend-mode: multiply;
+  pointer-events: none;
+  z-index: -1;
+}
+.prologue-leaf + .prologue-leaf {
+  margin-left: -2.2%;
+}
+.prologue-leaf + .prologue-leaf::before {
+  transform: scaleX(-1);
+}
+.prologue-copy {
+  width: 100%;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.prologue-group {
+  width: 100%;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0 0 .64em;
+  line-height: 1.52;
+  text-align: center;
+}
+.prologue-group:last-child {
+  margin-bottom: 0;
+}
+.prologue-row {
+  position: relative;
+  white-space: pre;
+  height: 1.52em;
+  margin-inline: auto;
+}
+.prologue-row canvas {
+  position: absolute;
+  top: -.24em;
+  left: -.36em;
+  pointer-events: none;
+}
+.prologue-group.is-final {
+  margin-top: .55em;
+}
+.prologue-footer {
+  grid-row: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 0 max(10px, env(safe-area-inset-bottom));
+  /* Pre-reserve exact final height from frame 0 so parchment book NEVER shifts when revealed */
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(6px);
+  transition: none;
+}
+.prologue-footer.is-ready {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: none;
+  transition: opacity .75s ease, transform .75s cubic-bezier(.22, .61, .36, 1), visibility 0s linear 0s;
+}
+.prologue-go {
+  color: #f6e1b8;
+  border-bottom: 1px solid rgba(229, 193, 139, .68);
+  padding: 6px 14px;
+  min-height: 36px;
+  font-size: 16px;
+  letter-spacing: .16em;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, .86);
+}
+.prologue-go:disabled {
+  opacity: 1;
+}
+.prologue-go:hover,
+.prologue-go:focus-visible {
+  color: #fff3d2;
+  background: rgba(229, 193, 139, .12);
+  border-bottom-color: #f8e2b2;
+  outline: none;
+}
+.prologue-enter-hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  letter-spacing: .16em;
+  white-space: nowrap;
+  color: rgba(243, 219, 179, .86);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, .85);
+  pointer-events: none;
+}
+.prologue-footer.is-ready .prologue-enter-hint {
+  animation: prologue-hint-breathe 2.8s ease-in-out infinite;
+}
+.prologue-enter-hint kbd {
+  margin: 0 3px;
+  padding: 0 6px;
+  font-size: 12px;
+  letter-spacing: .06em;
+  color: #f3dbb3;
+  background: rgba(24, 16, 10, .58);
+  border: 1px solid rgba(229, 193, 139, .55);
+  border-radius: 3px;
+}
+@keyframes prologue-hint-breathe {
+  0%, 100% { opacity: .72; transform: translateY(0); }
+  50% { opacity: 1; transform: translateY(-2px); }
+}
+.prologue-skip {
+  position: fixed;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: 6;
+  min-height: 36px;
+  padding: 4px 10px;
+  font-size: 14px;
+  letter-spacing: .12em;
+  color: rgba(242, 220, 182, .8);
+  border-bottom: 1px dashed rgba(229, 193, 139, .42);
+  text-shadow: 0 1px 5px rgba(10, 5, 1, .9);
+}
+.prologue-skip:hover,
+.prologue-skip:focus-visible {
+  color: #ffe7b3;
+  border-bottom-color: #ffe7b3;
+  outline: none;
+}
+
+/* Mobile / Portrait Single-Column Auto-Scroll Prologue */
+@media (max-width: 850px), (max-aspect-ratio: 1/1) {
+  .prologue-stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    padding: max(22px, env(safe-area-inset-top)) 12px max(64px, calc(env(safe-area-inset-bottom) + 52px));
+    gap: 18px;
+  }
+  .prologue-book {
+    display: block;
+    width: min(94vw, 560px);
+  }
+  .prologue-leaf {
+    width: 100%;
+    padding: clamp(40px, 11vw, 58px) clamp(24px, 7.5vw, 42px) clamp(44px, 12vw, 64px);
+    background-image: var(--paper-folio);
+  }
+  .prologue-leaf::before {
+    background: linear-gradient(90deg, rgba(130, 65, 14, .12), transparent 18%, transparent 82%, rgba(130, 65, 14, .12));
+  }
+  #prologueLeafRight {
+    display: none;
+  }
+  .prologue-group {
+    margin: 0 0 .92em;
+  }
+  .prologue-group.is-final {
+    margin-top: .85em;
+  }
 }
 
 /* ---------- Game Screen: Full-Bleed Scene + Floating Cut-out Torn Paper ---------- */
@@ -289,6 +610,33 @@ button:disabled {
   filter: brightness(1.07);
   color: #ffe7ac;
 }
+#cast figure.speaks canvas {
+  filter: drop-shadow(3px 6px 6px rgba(23, 15, 10, .55)) drop-shadow(0 0 calc(8px + var(--voice-glow, 0) * 14px) rgba(242, 198, 122, calc(.20 + var(--voice-glow, 0) * .36)));
+}
+#cast figure.speaks figcaption {
+  text-shadow: 0 1px 4px #1e1510, 0 0 10px rgba(242, 198, 122, calc(.28 + var(--voice-glow, 0) * .45));
+}
+#offstageTag {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(36px, 11%, 56px);
+  transform: translateX(-50%);
+  z-index: 5;
+  max-width: calc(100% - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 5px 16px;
+  background: rgba(26, 18, 12, .78);
+  border: 1px solid rgba(229, 193, 139, .58);
+  color: #f8e5be;
+  font-size: clamp(13px, 1.15vw, 16px);
+  letter-spacing: .12em;
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .7);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .38);
+}
+#offstageTag[hidden] { display: none; }
 #cast figure.vision {
   opacity: .62;
   filter: sepia(.45) drop-shadow(0 0 7px #dacfab);
@@ -456,15 +804,16 @@ button:disabled {
   -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, var(--top-ink)) 0%, black 12%, black 88%, rgba(0, 0, 0, var(--bottom-ink)) 100%);
   mask-image: linear-gradient(to bottom, rgba(0, 0, 0, var(--top-ink)) 0%, black 12%, black 88%, rgba(0, 0, 0, var(--bottom-ink)) 100%);
 }
-#scrollCue {
+#scrollCue, #decisionCue {
   position: absolute;
   left: 50%;
-  top: min(calc(50% + var(--para-half, 36%) + 2px), calc(100% - 26px));
+  top: min(calc(50% + var(--para-half, 36%) + 2px), calc(100% - 30px));
   transform: translateX(-50%);
   z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  min-height: 28px;
   padding: 4px 10px;
   border: 0;
   background: none;
@@ -479,17 +828,25 @@ button:disabled {
   transition: opacity .2s ease, color .16s ease;
   animation: scroll-cue-float 2.2s ease-in-out infinite;
 }
-#scrollCue[hidden] { display: none; }
+#decisionCue {
+  top: auto;
+  bottom: 2px;
+  z-index: 4;
+}
+#scrollCue[hidden], #decisionCue[hidden] { display: none; }
 #scrollCue:hover,
-#scrollCue:focus-visible {
+#scrollCue:focus-visible,
+#decisionCue:hover,
+#decisionCue:focus-visible {
   opacity: 1;
   color: var(--red);
 }
-#scrollCue:focus-visible {
+#scrollCue:focus-visible,
+#decisionCue:focus-visible {
   outline: 1px dashed rgba(146, 92, 62, .65);
   outline-offset: 2px;
 }
-#scrollCue svg {
+#scrollCue svg, #decisionCue svg {
   width: 11px;
   height: 7px;
   fill: none;
@@ -502,9 +859,9 @@ button:disabled {
   0%, 100% { transform: translate(-50%, 0); }
   50% { transform: translate(-50%, 3px); }
 }
-body.still #scrollCue { animation: none; }
+body.still #scrollCue, body.still #decisionCue { animation: none; }
 @media (prefers-reduced-motion: reduce) {
-  #scrollCue { animation: none; }
+  #scrollCue, #decisionCue { animation: none; }
 }
 #para[data-kind="heading"],
 #para[data-kind="prompt"],
@@ -549,10 +906,17 @@ body.still #scrollCue { animation: none; }
   cursor: default;
 }
 #question {
-  margin: 0 0 .65em;
+  margin: 0 0 .5em;
   font-weight: normal;
   line-height: 1.5;
   text-wrap: balance;
+}
+#decisionMeta {
+  margin: 0 0 .45em;
+  font-size: 12.5px;
+  line-height: 1.3;
+  letter-spacing: .12em;
+  color: #7a5130;
 }
 #options {
   margin: 0;
@@ -608,13 +972,13 @@ body.still #scrollCue { animation: none; }
   opacity: 1;
 }
 
-/* Footer Controls */
+/* Footer Controls — fixed 2-row grid so 上一段 / 继续 never jump vertically */
 #game footer {
   flex: none;
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto auto;
   align-items: center;
-  justify-content: space-between;
   gap: 4px 8px;
   padding-top: 8px;
   border-top: 1px solid rgba(151, 121, 82, .52);
@@ -633,16 +997,28 @@ body.still #scrollCue { animation: none; }
   color: var(--red);
   background: rgba(172, 120, 73, .07);
 }
-#game #previous { margin-right: auto; }
-#game #next { margin-left: auto; }
+#game #previous {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: start;
+}
+#game #next {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+}
 #game #speech {
+  grid-column: 1 / -1;
+  grid-row: 2;
   width: 100%;
-  order: 4;
   display: flex;
   justify-content: center;
+  align-items: center;
   flex-wrap: nowrap;
   gap: 4px;
+  min-height: 36px;
   padding-top: 2px;
+  transition: opacity .15s ease;
 }
 #game #speech button {
   font-size: 13.5px;
@@ -650,9 +1026,17 @@ body.still #scrollCue { animation: none; }
   min-height: 34px;
   padding: 4px 10px;
 }
-#game footer #speech[hidden],
+#game footer #speech[hidden] {
+  display: flex !important;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
 #game footer #next[hidden] {
-  display: none !important;
+  display: inline-flex !important;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
 }
 
 /* ---------- Dialogs & Modals (Real 4-Edge Torn Paper + Safe Inner Scroll) ---------- */
@@ -791,10 +1175,12 @@ dialog hr {
 .keys {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 9px 18px;
+  gap: 5px 16px;
   align-items: center;
-  margin: 14px auto;
+  margin: 10px auto;
   max-width: 480px;
+  font-size: 15.5px;
+  line-height: 1.5;
 }
 .keys dt { text-align: right; }
 .keys dd { margin: 0; }
@@ -1014,6 +1400,14 @@ kbd {
   color: #ffe2a2;
   background: rgba(233, 201, 144, .14);
 }
+#earned button:focus-visible {
+  outline: 2px solid #f0d7a0;
+  outline-offset: 2px;
+}
+.gold {
+  color: var(--red);
+  font-weight: 500;
+}
 
 @keyframes earnInk { from { opacity: 0; } to { opacity: 1; } }
 
@@ -1082,7 +1476,7 @@ dialog#promptDialog button.prompt-danger {
 }
 
 /* ---------- Responsive: Mobile Portrait & Narrow Tablet (Stacked + Real Torn Folio) ---------- */
-@media (max-width: 820px) and (orientation: portrait), (max-width: 680px) and (orientation: portrait) {
+@media (max-width: 820px) and (orientation: portrait) {
   #home section {
     width: min(95vw, 520px);
     padding: 46px 32px 44px;
@@ -1108,7 +1502,7 @@ dialog#promptDialog button.prompt-danger {
   }
   #game:not([hidden]) ~ #dust {
     width: 100%;
-    height: 38dvh;
+    height: max(200px, 38dvh);
   }
   #illustration nav {
     top: max(4px, env(safe-area-inset-top));
@@ -1152,6 +1546,18 @@ dialog#promptDialog button.prompt-danger {
     padding: 0 2px;
     letter-spacing: .02em;
   }
+  #decision {
+    padding: 4px 2px 24px;
+  }
+  #question {
+    font-size: clamp(15px, calc(var(--reader-font) * .84), 21px);
+    margin-bottom: .38em;
+    line-height: 1.38;
+  }
+  #decisionMeta {
+    font-size: 12px;
+    margin-bottom: .3em;
+  }
   #options button {
     font-size: clamp(15px, calc(var(--reader-font) * .78), 19px);
     padding: .32em .3em .32em 1.75em;
@@ -1166,6 +1572,9 @@ dialog#promptDialog button.prompt-danger {
     min-height: 36px;
     padding: 4px 10px;
     font-size: 14.5px;
+  }
+  #game #speech {
+    min-height: 32px;
   }
   #game #speech button {
     font-size: 12.5px;
@@ -1197,6 +1606,8 @@ dialog#promptDialog button.prompt-danger {
   }
   #illustration nav {
     top: max(2px, env(safe-area-inset-top));
+    padding-left: max(6px, env(safe-area-inset-left));
+    padding-right: max(6px, env(safe-area-inset-right));
     gap: 2px;
   }
   #illustration nav button {
@@ -1209,7 +1620,7 @@ dialog#promptDialog button.prompt-danger {
   #game article {
     height: auto;
     align-self: stretch;
-    margin: 8px max(12px, env(safe-area-inset-right)) 8px 8px;
+    margin: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) 8px;
     padding: 20px 22px 18px 22px;
   }
   #game article::before {
@@ -1240,6 +1651,9 @@ dialog#promptDialog button.prompt-danger {
     padding: 2px 8px;
     font-size: 13.5px;
   }
+  #game #speech {
+    min-height: 28px;
+  }
   #game #speech button {
     min-height: 26px;
     font-size: 12px;
@@ -1247,17 +1661,47 @@ dialog#promptDialog button.prompt-danger {
   }
 }
 
+@media (max-height: 640px) {
+  .home-enter-hint {
+    position: static;
+    transform: none;
+    margin-top: 10px;
+    text-align: center;
+    animation: none;
+  }
+  #home {
+    flex-direction: column;
+  }
+}
+
 /* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
-  #cast figure, dialog[open], #readingWheel, #options button, .arc-line span {
+  #cast figure, dialog[open], #earned[open], #earned::backdrop, #notice, #bootLoader, #readingWheel, #options button, .arc-line span,
+  #home section, #home .title-zh span, #home .title-pt, .home-actions, .prologue-book, .prologue-footer, .prologue-go, .prologue-enter-hint {
     animation: none !important;
     transition: none !important;
   }
+  #home[data-phase="cover"] .title-zh span { opacity: 1 !important; filter: none !important; }
+  #home[data-phase="cover"] .title-pt { clip-path: none !important; }
 }
 body.still #cast figure,
+body.still #earned[open],
+body.still #earned::backdrop,
+body.still #notice,
+body.still #bootLoader,
 body.still #readingWheel,
 body.still #options button,
-body.still .arc-line span {
+body.still .arc-line span,
+body.still #home section,
+body.still #home .title-zh span,
+body.still #home .title-pt,
+body.still .home-actions,
+body.still .prologue-book,
+body.still .prologue-footer,
+body.still .prologue-go,
+body.still .prologue-enter-hint {
   animation: none !important;
   transition: none !important;
 }
+body.still #home[data-phase="cover"] .title-zh span { opacity: 1 !important; filter: none !important; }
+body.still #home[data-phase="cover"] .title-pt { clip-path: none !important; }

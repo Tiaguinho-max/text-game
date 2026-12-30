@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>满大人的铃</title>
-<meta name="description" content="《满大人的铃》——根据《满大人》《男看护》《罪与罚》《续黄粱》《道林·格雷的画像》五部文学名著合编的配音互动文学游戏。">
-<meta property="og:title" content="满大人的铃">
+<title>凡夫俗子</title>
+<meta name="description" content="《凡夫俗子》——根据《满大人》《男看护》《罪与罚》《续黄粱》《道林·格雷的画像》五部文学名著合编的配音互动文学游戏。">
+<meta property="og:title" content="凡夫俗子">
 <meta property="og:description" content="一个抄写员的星期天，和五条通往不同命运的路。">
 <meta property="og:type" content="website">
 <meta name="theme-color" content="#1e1510">
@@ -15,12 +15,13 @@
 <body>
 <div id="bootLoader" role="status" aria-live="polite"><span>正在展开书页…</span></div>
 
-<main id="home">
-  <section>
-    <small>O MANDARIM　·　五线合编</small>
-    <h1>满大人的铃</h1>
-    <p>一个抄写员的星期天，和五条通往不同命运的路</p>
-    <div class="home-actions">
+<main id="home" data-phase="cover">
+  <section id="homeCard">
+    <h1 class="home-title">
+      <span class="title-zh" aria-label="凡夫俗子"><span style="--i:0">凡</span><span style="--i:1">夫</span><span style="--i:2">俗</span><span style="--i:3">子</span></span>
+      <span class="title-pt" lang="pt">Tocarás Tu a Campainha?</span>
+    </h1>
+    <div class="home-actions" id="homeActions">
       <button type="button" class="primary" onclick="guide(true)">开始游戏</button>
       <button type="button" id="resume" onclick="restore(read('auto'))">继续游戏</button>
       <button type="button" onclick="slots()">读取存档</button>
@@ -29,12 +30,28 @@
       <button type="button" onclick="books(true)">名著与作品介绍</button>
     </div>
   </section>
+  <p class="home-enter-hint" id="homeEnterHint" aria-hidden="true">按 <kbd>Enter</kbd> 展开选项</p>
+</main>
+
+<main id="prologue" hidden lang="pt" aria-label="文学序幕">
+  <div class="prologue-stage">
+    <article id="prologueBook" class="prologue-book">
+      <div class="prologue-leaf" id="prologueLeafLeft"><div class="prologue-copy"></div></div>
+      <div class="prologue-leaf" id="prologueLeafRight"><div class="prologue-copy"></div></div>
+    </article>
+    <div class="prologue-footer" id="prologueFooter">
+      <button type="button" id="prologueGo" class="prologue-go" disabled tabindex="-1" lang="zh-CN">进入正式剧情 ›</button>
+      <p class="prologue-enter-hint" id="prologueEnterHint" lang="zh-CN" aria-hidden="true">按 <kbd>Enter</kbd> 进入正式剧情</p>
+    </div>
+  </div>
+  <button type="button" id="prologueSkip" class="prologue-skip" lang="zh-CN">跳过</button>
 </main>
 
 <div id="game" hidden>
   <div id="world" onclick="forward()"><div id="scene"></div></div>
   <section id="illustration">
     <div id="cast"></div>
+    <div id="offstageTag" hidden aria-live="polite"></div>
     <nav aria-label="主导航">
       <button type="button" onclick="books(false)">名著原文</button>
       <button type="button" onclick="gallery()">结局图鉴</button>
@@ -47,7 +64,7 @@
     <strong id="chapter"></strong>
     <div id="readingBody">
       <div id="readingWheel" aria-label="剧情阅读区">
-        <div id="readingLayers" aria-live="polite"></div>
+        <div id="readingLayers"></div>
       </div>
       <button type="button" id="scrollCue" hidden aria-label="向下滑动阅读完整段落" title="向下滑动阅读完整段落">
         <span>下滑</span>
@@ -55,8 +72,13 @@
       </button>
       <section id="decision" hidden>
         <p id="question"></p>
+        <p id="decisionMeta" hidden></p>
         <div id="options"></div>
       </section>
+      <button type="button" id="decisionCue" hidden aria-label="向下滑动查看更多选项" title="向下滑动查看更多选项">
+        <span>下滑</span>
+        <svg viewBox="0 0 16 10" aria-hidden="true"><path d="M2 2.5 8 8 14 2.5"/></svg>
+      </button>
     </div>
     <footer>
       <button type="button" id="previous" onclick="back()">‹ 上一段</button>
@@ -86,7 +108,7 @@
 
 <canvas id="dust"></canvas>
 
-<dialog id="modal">
+<dialog id="modal" aria-labelledby="modalHeading">
   <div class="modal-scroll" id="modalScroll" tabindex="-1">
     <button type="button" class="modal-close" onclick="modal.close()">关闭 ×</button>
     <section id="panel"></section>
