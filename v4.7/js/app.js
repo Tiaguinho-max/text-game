@@ -616,6 +616,37 @@ function normalizeEndingSections(rawSections) {
   });
   return filtered.length ? filtered : rawSections;
 }
+function endingStingUrlFor(endingId) {
+  const tone = AUDIO_CONFIG.endingTone?.[endingId] || 'warm';
+  return AUDIO_CONFIG.endingSting?.[tone] || '';
+}
+function playEndingLoop(endingId) {
+  stopSting();
+  const url = endingStingUrlFor(endingId);
+  if (url) {
+    if (track !== url) bgmSetTrack(url, 0);
+  } else {
+    endingChord(AUDIO_CONFIG.endingTone?.[endingId] || 'warm');
+  }
+}
+function openEarnedCard(state, { playUnlock = false } = {}) {
+  if (!state) return;
+  const prev = journal.at(-2);
+  const rawTitle = (state.id === '尾声' && prev?.id === '结局五') ? prev.page.title : state.page.title;
+  const title = cleanEndingTitle(rawTitle);
+  const tone = AUDIO_CONFIG.endingTone?.[state.id] || 'warm';
+  el('earnedTitle').textContent = '《' + title + '》';
+  el('earned').dataset.tone = tone === 'somber' ? 'somber' : 'quiet';
+  if (!el('earned').open) el('earned').showModal();
+  stopAmbience();
+  if (playUnlock) {
+    bgmStop(0.5);
+    playSfxById('ui_unlock', 0.60);
+    setTimeout(() => { if (state === r && el('earned').open) playEndingLoop(state.id); }, 220);
+  } else {
+    playEndingLoop(state.id);
+  }
+}
 function recordEnding() {
   if (!readyForEnding() || endingOwner === r || endingTimer) return;
   const owner = r;
@@ -628,24 +659,14 @@ function recordEnding() {
     const rawTitle = (r.id === '尾声' && prev?.id === '结局五') ? prev.page.title : r.page.title;
     const title = cleanEndingTitle(rawTitle);
     const sections = buildEndingSections(r);
-    const tone = AUDIO_CONFIG.endingTone[r.id] || 'warm';
     const isFirst = !album[r.id];
-    el('earnedTitle').textContent = '《' + title + '》';
-    el('earned').dataset.tone = tone === 'somber' ? 'somber' : 'quiet';
-    el('earned').showModal();
-    stopAmbience();
-    bgmStop(1.0);
-    if (isFirst) {
-      playSfxById('ui_unlock', 0.60);
-      setTimeout(() => { if (owner === r && el('earned').open) endingChord(tone); }, 220);
-    } else {
-      endingChord(tone);
-    }
+    openEarnedCard(r, { playUnlock: isFirst });
     if (isFirst) {
       album[r.id] = { time: Date.now(), sections };
       save('album', album);
     }
     chapter.textContent = title;
+    autosave();
   }, 1000);
 }
 function endingChord(tone) {
@@ -688,10 +709,13 @@ function endingChord(tone) {
     paperSound();
   } catch {}
 }
+function isEmptyStopState(state) {
+  return !!(state && (state.id === '结局 1' || (state.page.blocks.length === 1 && state.page.blocks[0].kind === 'heading' && state.page.blocks[0].text === '终')));
+}
 function endingAction(action) {
-  stopSting();
-  el('earned').close();
   if (action === 'detail') {
+    returnToEarnedAfterModal = true;
+    el('earned').close();
     if (!album[r.id]) {
       album[r.id] = { time: Date.now(), sections: buildEndingSections(r) };
       save('album', album);
@@ -699,28 +723,82 @@ function endingAction(action) {
     endingPage(r.id);
     return;
   }
-  if (action === 'gallery') { gallery(nodes[r.id].route); return; }
-  if (action === 'journey') { arrowNode(-1); return; }
-  if (action === 'save') { slots(); return; }
+  if (action === 'gallery') {
+    returnToEarnedAfterModal = true;
+    el('earned').close();
+    gallery(nodes[r.id].route);
+    return;
+  }
+  if (action === 'save') {
+    returnToEarnedAfterModal = true;
+    el('earned').close();
+    slots();
+    return;
+  }
+  returnToEarnedAfterModal = false;
+  prevBgmBeforeArchive = null;
+  stopSting();
+  el('earned').close();
+  if (action === 'journey') {
+    if (isEmptyStopState(r) && hasPrevChapter()) {
+      arrowNode(-1, 'end');
+    } else if (r) {
+      renderFrame(reading.focusedIndex, false);
+      refreshControls();
+    }
+    return;
+  }
   menu();
 }
 function safeTitle(state) {
   return (endingRoute[state.id] || state.id === 'B-04B') && endingOwner !== state ? '终章' : cleanEndingTitle(state.page.title);
 }
+function mergeImportedAlbum(rawAlbum) {
+  if (!isPlainObject(rawAlbum)) return false;
+  let changed = false;
+  for (const [id, entry] of Object.entries(rawAlbum)) {
+    if (!Object.hasOwn(nodes, id) || album[id]) continue;
+    if (!isPlainObject(entry) || !Array.isArray(entry.sections) || !entry.sections.length) continue;
+    album[id] = {
+      time: Number.isFinite(entry.time) ? entry.time : Date.now(),
+      sections: normalizeEndingSections(entry.sections)
+    };
+    changed = true;
+  }
+  if (changed) save('album', album);
+  return changed;
+}
 function normalizeSave(s) {
-  if (!s || s.edition === 2) return s;
-  const offset = s.p >= visitor ? visitor : (s.p >= questions ? questions : 0);
-  const count = s.path.length ? 2 : (offset === visitor ? 2 : (offset === questions ? 1 : 0));
-  const local = i => (s.path.length || !offset) ? i : Math.max(0, i - offset - 1);
-  return {
-    ...s,
-    edition: 2,
-    path: [...Array(count).fill(0), ...s.path],
-    p: local(s.p),
-    focus: local(s.focus ?? s.p),
-    scrolls: s.path.length ? s.scrolls : s.scrolls?.slice(offset ? offset + 1 : 0),
-    historyNode: undefined
-  };
+  if (!isPlainObject(s) || s.version !== 1 || !Array.isArray(s.path) || !s.path.every(Number.isInteger) || !Number.isInteger(s.p) || s.p < 0) {
+    return null;
+  }
+  if (s.edition !== 2) {
+    const offset = s.p >= visitor ? visitor : (s.p >= questions ? questions : 0);
+    const count = s.path.length ? 2 : (offset === visitor ? 2 : (offset === questions ? 1 : 0));
+    const local = i => (s.path.length || !offset) ? i : Math.max(0, i - offset - 1);
+    return {
+      ...s,
+      edition: 2,
+      path: [...Array(count).fill(0), ...s.path],
+      p: local(s.p),
+      focus: local(s.focus ?? s.p),
+      scrolls: s.path.length ? s.scrolls : (Array.isArray(s.scrolls) ? s.scrolls.slice(offset ? offset + 1 : 0) : undefined),
+      visits: undefined,
+      historyNode: undefined
+    };
+  }
+  try {
+    readPage(s.path);
+  } catch {
+    if (s.path.length > 0) {
+      const migrated = [0, 0, ...s.path];
+      try {
+        readPage(migrated);
+        return { ...s, path: migrated, visits: undefined, historyNode: undefined };
+      } catch {}
+    }
+  }
+  return s;
 }
 function stopAlbumAudio() {
   albumVoice.onended = null;
@@ -733,7 +811,9 @@ albumVoice.onplay = albumVoice.onplaying = albumVoice.onpause = () => bgmSyncVol
 function gallery(route = galleryRoute) {
   galleryRoute = route;
   if (AUDIO_CONFIG.archive && track !== AUDIO_CONFIG.archive) {
-    if (prevBgmBeforeArchive === null) prevBgmBeforeArchive = { url: track || (!r ? AUDIO_CONFIG.home : ''), offset: track ? bgmCurrentTime() : 0 };
+    if (!returnToEarnedAfterModal && prevBgmBeforeArchive === null) {
+      prevBgmBeforeArchive = { url: track || (!r ? AUDIO_CONFIG.home : ''), offset: track ? bgmCurrentTime() : 0 };
+    }
     bgmSetTrack(AUDIO_CONFIG.archive, 0);
   }
   const group = ends.filter(e => e.route === route);
@@ -777,6 +857,13 @@ function gallery(route = galleryRoute) {
 function endingPage(id) {
   const entry = album[id];
   if (!isPlainObject(entry) || !Array.isArray(entry.sections) || !entry.sections.length) return;
+  const stingUrl = endingStingUrlFor(id);
+  if (stingUrl && track !== stingUrl) {
+    if (!returnToEarnedAfterModal && prevBgmBeforeArchive === null) {
+      prevBgmBeforeArchive = { url: track || (!r ? AUDIO_CONFIG.home : ''), offset: track ? bgmCurrentTime() : 0 };
+    }
+    bgmSetTrack(stingUrl, 0);
+  }
   const sections = normalizeEndingSections(entry.sections);
   const pageTitle = cleanEndingTitle(sections[0]?.id === '结局五' ? sections[0].title : nodes[id].title);
   const timeStr = Number.isFinite(entry.time) ? new Date(entry.time).toLocaleString() : '';
@@ -887,6 +974,7 @@ const scrollCue = el('scrollCue');
 const decisionMeta = el('decisionMeta');
 const decisionCue = el('decisionCue');
 const previous = el('previous');
+const jumpLatest = el('jumpLatest');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const isStill = () => opt.reduced || reducedMotion.matches;
 reducedMotion.addEventListener?.('change', () => {
@@ -959,7 +1047,10 @@ function pageEffect(direction) {
   }
   paperSound();
 }
-function arrowNode(direction) {
+function hasPrevChapter() {
+  return (viewing >= 0 ? viewing : journal.length - 1) > 0;
+}
+function arrowNode(direction, landing = 'cursor', { silent = false, focusOverride = null } = {}) {
   cancelEnding();
   if (!r || modal.open) return;
   const idx = viewing >= 0 ? viewing : journal.length - 1;
@@ -977,7 +1068,10 @@ function arrowNode(direction) {
     viewing = -1;
     bookmark = null;
     restoring = true;
-    start(saved.path, saved.p, saved);
+    const targetState = landing === 'start'
+      ? { ...saved, focus: 0 }
+      : (landing === 'end' ? { ...saved, focus: saved.p } : saved);
+    start(saved.path, saved.p, targetState);
     restoring = false;
   } else {
     viewing = target;
@@ -993,9 +1087,28 @@ function arrowNode(direction) {
     reading.isReviewing = false;
     for (const [i, entry] of reading.readingHistory.entries()) entry.scroll = r.cursor?.scrolls?.[i] || 0;
     preparePage();
-    mountReader(clamp(r.cursor?.focus ?? p, 0, p));
+    const targetFocus = Number.isInteger(focusOverride)
+      ? clamp(focusOverride, 0, p)
+      : (landing === 'start' ? 0 : (landing === 'end' ? p : clamp(r.cursor?.focus ?? p, 0, p)));
+    mountReader(targetFocus);
   }
-  pageEffect(direction);
+  if (!silent) pageEffect(direction);
+}
+function jumpToLatest() {
+  if (jumpLatest) jumpLatest.blur();
+  if (!r || modal.open) return;
+  if (reading.isAnimating) interruptTurn(true);
+  if (busy()) return;
+  if (viewing >= 0) {
+    arrowNode(journal.length - 1 - viewing, 'end');
+    if (isEmptyStopState(r) && endingOwner === r) openEarnedCard(r, { playUnlock: false });
+    return;
+  }
+  if (reading.isReviewing) {
+    storeScroll();
+    manualUntil = 0;
+    animateTo(reading.unlockedIndex, 'return');
+  }
 }
 function historyArt() {
   if (!r) return;
@@ -1004,7 +1117,6 @@ function historyArt() {
 }
 function advance() {
   if (!r || modal.open) return;
-  if (viewing >= 0) { arrowNode(journal.length - 1 - viewing); return; }
   interruptTurn(true);
   forward(true);
 }
@@ -1110,7 +1222,7 @@ function keyboard(e) {
   e.preventDefault();
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { arrowNode(e.key === 'ArrowLeft' ? -1 : 1); return; }
   if (e.key === 'Escape') {
-    if (viewing >= 0) arrowNode(journal.length - 1 - viewing);
+    if (viewing >= 0) arrowNode(journal.length - 1 - viewing, 'end');
     else askConfirm('返回首页', '当前进度已自动保存，是否返回首页？', () => menu(), '返回首页');
     return;
   }
@@ -1155,10 +1267,20 @@ function keyboard(e) {
   if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
     if (scrollParagraphByKey(e.key === 'ArrowDown' ? 1 : -1, false)) return;
     interruptTurn();
-    const index = clamp(reading.focusedIndex + (e.key === 'ArrowUp' ? -1 : 1), 0, reading.unlockedIndex);
-    if (index !== reading.focusedIndex) {
-      manualUntil = Date.now() + 3000;
-      animateTo(index, 'snap');
+    if (e.key === 'ArrowUp') {
+      if (reading.focusedIndex > 0) {
+        manualUntil = Date.now() + 3000;
+        animateTo(reading.focusedIndex - 1, 'snap');
+      } else if (hasPrevChapter()) {
+        arrowNode(-1, 'end');
+      }
+    } else {
+      if (reading.focusedIndex < reading.unlockedIndex) {
+        manualUntil = Date.now() + 3000;
+        animateTo(reading.focusedIndex + 1, 'snap');
+      } else if (viewing >= 0) {
+        arrowNode(1, 'start');
+      }
     }
   } else if (e.key === 'Enter' || e.key === ' ') {
     advance();
@@ -1311,13 +1433,25 @@ function refreshControls() {
   options.inert = !live;
   options.classList.toggle('choice-hidden', !live);
   options.classList.toggle('choices-visible', live && choices);
-  previous.disabled = reading.focusedIndex === 0 || moving;
+  const canPrevChapter = hasPrevChapter();
+  previous.disabled = (reading.focusedIndex === 0 && !canPrevChapter) || moving;
+  previous.textContent = (reading.focusedIndex === 0 && canPrevChapter) ? '‹ 上一章' : '‹ 上一段';
+  const isBacktracking = viewing >= 0 || reading.isReviewing;
+  const latestState = viewing >= 0 ? journal.at(-1) : r;
+  const isEndedReview = !!(latestState && latestState.page.end && (latestState.completed || endingOwner === latestState));
+  if (jumpLatest) {
+    jumpLatest.hidden = !isBacktracking;
+    jumpLatest.disabled = !isBacktracking || moving;
+    jumpLatest.textContent = isEndedReview ? '回到结尾' : '回到最新进度';
+  }
   speech.hidden = !queue.length;
   speech.inert = moving;
   next.hidden = viewing < 0 && choices && !reading.isReviewing;
   next.disabled = !!gesture?.mode || !!wheelMode;
   const ending = p === r.page.blocks.length - 1 && r.page.end;
-  next.textContent = viewing >= 0 ? '返回当前进度 ›' : (reading.isReviewing ? '返回最新段落 ›' : (ending ? (endingOwner === r ? '查看结局' : '读至篇末') : '继续 ›'));
+  next.textContent = viewing >= 0
+    ? (reading.focusedIndex < reading.unlockedIndex ? '下一段 ›' : '下一章 ›')
+    : (reading.isReviewing ? '下一段 ›' : (ending ? (endingOwner === r ? '查看结局' : '读至篇末') : '继续 ›'));
 }
 function storeScroll() {
   for (const entry of reading.readingHistory) {
@@ -1505,10 +1639,14 @@ if (decisionCue) {
 
 function back() {
   previous.blur();
-  if (busy() || !reading.focusedIndex) return;
-  storeScroll();
-  manualUntil = Date.now() + 3000;
-  animateTo(reading.focusedIndex - 1);
+  if (busy()) return;
+  if (reading.focusedIndex > 0) {
+    storeScroll();
+    manualUntil = Date.now() + 3000;
+    animateTo(reading.focusedIndex - 1);
+  } else if (hasPrevChapter()) {
+    arrowNode(-1, 'end');
+  }
 }
 new ResizeObserver(() => {
   if (r && rows.length && wheel.clientHeight) measure();
@@ -1534,6 +1672,8 @@ const activeOneShots = new Set();
 const sfxTimers = new Set();
 let activeSting = null;
 let prevBgmBeforeArchive = null;
+let returnToEarnedAfterModal = false;
+let suppressModalClose = false;
 let voicedState = null, voicedIndex = -1;
 function clearSfxTimers() {
   for (const tid of sfxTimers) clearTimeout(tid);
@@ -1608,6 +1748,10 @@ function warmUpcomingBgm(nodeId = '') {
       for (const ch of (nextNode?.choices || [])) {
         for (const u of bgmUrlsForNode(ch.to)) targets.add(u);
       }
+    }
+    if (!node?.choices?.length) {
+      const stingUrl = endingStingUrlFor(nodeId);
+      if (stingUrl) targets.add(stingUrl);
     }
   }
   const list = [...targets].filter(u => u && u !== track && !bgmBuffers.has(u) && !bgmPending.has(u));
@@ -2079,7 +2223,7 @@ function pauseVoice() {
 
 // ---------- Save / Load ----------
 function snapshot() {
-  if (viewing >= 0 && bookmark) return { ...bookmark, historyNode: viewing, historyFocus: reading.focusedIndex, historyY: para.scrollTop };
+  if (viewing >= 0 && bookmark) return { ...bookmark, date: new Date().toLocaleString(), historyNode: viewing, historyFocus: reading.focusedIndex, historyY: para.scrollTop };
   storeScroll();
   return {
     version: 1,
@@ -2126,22 +2270,27 @@ function start(a, i = 0, state) {
     const visit = state?.visits?.[d];
     const node = visit && visit.id === expected.id && Object.hasOwn(nodes, visit.id) && nodes[visit.id].type !== 'gate' ? nodes[visit.id] : null;
     if (!node || !Array.isArray(visit.blocks) || !Array.isArray(visit.choices)) return expected;
-    const blocks = visit.blocks.map(idx => {
+    const blocks = [];
+    for (const idx of visit.blocks) {
       const b = Number.isInteger(idx) ? node.blocks[idx] : null;
-      if (b) return { kind: b.kind, text: b.text };
-      if (node.type === 'stop' && idx === -1) return { kind: 'heading', text: '终' };
-      throw Error('无效段落');
-    });
-    const choices = visit.choices.map(index => {
+      if (b) blocks.push({ kind: b.kind, text: b.text });
+      else if (node.type === 'stop' && idx === -1) blocks.push({ kind: 'heading', text: '终' });
+      else return expected;
+    }
+    const choices = [];
+    for (const index of visit.choices) {
       const ch = Number.isInteger(index) ? node.choices[index] : null;
-      if (!ch) throw Error('无效选项');
-      return { label: ch.label, text: ch.text, index };
-    });
+      if (!ch) return expected;
+      choices.push({ label: ch.label, text: ch.text, index });
+    }
+    const safeCursor = isPlainObject(visit.cursor) && Number.isInteger(visit.cursor.focus)
+      ? { focus: visit.cursor.focus, scrolls: Array.isArray(visit.cursor.scrolls) ? visit.cursor.scrolls.map(x => Number.isFinite(x) ? x : 0) : [] }
+      : (Number.isInteger(visit.cursor) ? { focus: visit.cursor, scrolls: [] } : undefined);
     return {
       id: node.id,
       completed: !!visit.completed,
       flags: Array.isArray(visit.flags) ? visit.flags : expected.flags,
-      cursor: Number.isInteger(visit.cursor) ? visit.cursor : undefined,
+      cursor: safeCursor,
       page: { title: node.title, blocks, choices, end: !node.choices.length }
     };
   });
@@ -2152,7 +2301,14 @@ function start(a, i = 0, state) {
     }
     statePage.selected = a[d];
   }
-  if (modal.open) { wasPlayingBeforeModal = false; modal.close(); }
+  returnToEarnedAfterModal = false;
+  prevBgmBeforeArchive = null;
+  if (modal.open) {
+    suppressModalClose = true;
+    modalReturnFocus = null;
+    wasPlayingBeforeModal = false;
+    modal.close();
+  }
   resetGestures();
   stopVoice();
   stopAmbience();
@@ -2166,6 +2322,10 @@ function start(a, i = 0, state) {
   if (r.completed) {
     endingOwner = r;
     el('earnedTitle').textContent = '《' + cleanEndingTitle(r.id === '尾声' ? nodes['结局五'].title : r.page.title) + '》';
+    if (r.page.end && !album[r.id]) {
+      album[r.id] = { time: Date.now(), sections: buildEndingSections(r) };
+      save('album', album);
+    }
   }
   const history = r.page.blocks.slice(0, p + 1).map(b => makeEntry(b, r.id));
   for (const [index, entry] of history.entries()) {
@@ -2201,11 +2361,13 @@ function start(a, i = 0, state) {
   syncDustLoop();
   if (!willJumpHistory) recordEnding();
   if (willJumpHistory) {
-    arrowNode(state.historyNode - journal.length + 1);
-    settle(clamp(Number.isInteger(state.historyFocus) ? state.historyFocus : 0, 0, reading.unlockedIndex));
+    const targetFocus = clamp(Number.isInteger(state.historyFocus) ? state.historyFocus : 0, 0, journal[state.historyNode].page.blocks.length - 1);
+    arrowNode(state.historyNode - journal.length + 1, 'cursor', { silent: true, focusOverride: targetFocus });
     para.scrollTop = Number.isFinite(state.historyY) && state.historyY >= 0 ? state.historyY : 0;
+    if (!restoring) save('auto', snapshot());
+  } else {
+    autosave();
   }
-  autosave();
 }
 
 function preparePage(musicOffset = 0, allowLive = true) {
@@ -2338,20 +2500,31 @@ function choose(index) {
 }
 function forward(fromKeyboard = false) {
   if (!fromKeyboard && (pointerStartedOnChoice || performance.now() < choiceLockUntil)) return;
-  if (viewing >= 0) { arrowNode(journal.length - 1 - viewing); return; }
+  if (viewing >= 0) {
+    if (reading.isAnimating) interruptTurn(true);
+    if (busy()) return;
+    if (reading.focusedIndex < reading.unlockedIndex) {
+      storeScroll();
+      manualUntil = Date.now() + 3000;
+      animateTo(reading.focusedIndex + 1);
+    } else {
+      arrowNode(1, 'start');
+    }
+    return;
+  }
   if (reading.isAnimating) interruptTurn(true);
   if (busy()) return;
   if (reading.isReviewing) {
     storeScroll();
-    manualUntil = 0;
-    animateTo(reading.unlockedIndex);
+    manualUntil = Date.now() + 3000;
+    animateTo(reading.focusedIndex + 1);
     return;
   }
   if (options.children.length) return;
   if (p + 1 < r.page.blocks.length) unlock();
   else if (r.page.end) {
     stopVoice();
-    if (endingOwner === r) el('earned').showModal();
+    if (endingOwner === r) openEarnedCard(r, { playUnlock: false });
     else recordEnding();
   } else {
     choose(r.page.choices[0].index);
@@ -2884,6 +3057,7 @@ async function openPrologue() {
   game.hidden = true;
   if (modal.open) {
     wasPlayingBeforeModal = false;
+    returnToEarnedAfterModal = false;
     dialogSection = '';
     modal.close();
   }
@@ -2975,6 +3149,7 @@ function menu({ cover = false } = {}) {
   stopAmbience();
   stopSting();
   prevBgmBeforeArchive = null;
+  returnToEarnedAfterModal = false;
   bgmStop(0.5);
   r = null;
   reading.readingHistory = [];
@@ -3041,9 +3216,24 @@ function show(title, html) {
   }
 }
 modal.onclose = () => {
+  if (suppressModalClose) {
+    suppressModalClose = false;
+    stopAlbumAudio();
+    dialogSection = '';
+    return;
+  }
   stopAlbumAudio();
   dialogSection = '';
   playSfxById('ui_modal', 0.30, { rate: 0.92 });
+  if (returnToEarnedAfterModal && r && endingOwner === r && !game.hidden) {
+    returnToEarnedAfterModal = false;
+    prevBgmBeforeArchive = null;
+    wasPlayingBeforeModal = false;
+    modalReturnFocus = null;
+    openEarnedCard(r, { playUnlock: false });
+    return;
+  }
+  returnToEarnedAfterModal = false;
   if (prevBgmBeforeArchive !== null) {
     const prev = prevBgmBeforeArchive;
     prevBgmBeforeArchive = null;
@@ -3236,32 +3426,57 @@ async function aboutLicense() {
 }
 
 // ---------- Fault-Tolerant Save Slots ----------
-function restore(s) {
+function restore(s, { fromImport = false } = {}) {
   try {
     s = normalizeSave(s);
-    if (!s || s.version !== 1 || !Array.isArray(s.path) || !s.path.every(Number.isInteger) || !Number.isInteger(s.p) || s.p < 0 || !readPage(s.path).page.blocks[s.p]) throw Error();
+    if (!s || !readPage(s.path).page.blocks[s.p]) throw Error();
+    if (s.album) mergeImportedAlbum(s.album);
     start(s.path, Number(s.p), s);
+    if (fromImport) {
+      announce('已导入存档：' + safeTitle(r) + ' · 第' + (reading.focusedIndex + 1) + '段');
+    }
+    return true;
   } catch {
     askAlert('读取失败', '无法读取此存档，文件可能已损坏或版本不兼容。');
+    return false;
   }
 }
 function slots() {
+  const autoRaw = read('auto');
   const rawList = read('slots');
   const list = Array.isArray(rawList) ? rawList : [];
-  show('存读档', (r ? '<button type="button" id="newSave">新建存档</button>' : '') + '<button type="button" onclick="el(\'importer\').click()">导入 JSON</button><input hidden type="file" id="importer" accept=".json">');
+  show('存读档', (r ? '<button type="button" id="newSave">新建存档</button>' : '') + '<button type="button" id="importBtn">导入 JSON</button><input type="file" id="importer" class="sr-only" accept=".json,application/json,text/plain">');
+  el('importBtn').onclick = () => {
+    const inp = el('importer');
+    inp.value = '';
+    inp.click();
+  };
   el('importer').onchange = async e => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    let parsed;
     try {
-      const f = e.target.files?.[0];
-      if (!f) return;
-      restore(JSON.parse(await f.text()));
+      const text = (await f.text()).replace(/^\uFEFF/, '').trim();
+      parsed = JSON.parse(text);
     } catch {
-      askAlert('无效文件', '请选择有效的 JSON 存档文件。');
+      askAlert('无效文件', '无法解析该文件，请选择有效的 JSON 存档文件。');
+      return;
     }
+    restore(parsed, { fromImport: true });
   };
   function update() { save('slots', list); slots(); }
   function write(i) { list[i] = { ...snapshot(), date: new Date().toLocaleString() }; update(); }
   if (r) el('newSave').onclick = () => write(list.length);
-  [read('auto'), ...list].forEach((raw, j) => {
+  const allSlots = [autoRaw, ...list];
+  if (!autoRaw && !list.length) {
+    const empty = document.createElement('p');
+    empty.className = 'save-empty';
+    empty.textContent = '暂无存档记录。开始阅读后会自动保存，也可点击上方「导入 JSON」载入已有存档。';
+    panel.append(empty);
+    return;
+  }
+  allSlots.forEach((raw, j) => {
     if (!raw) return;
     const div = document.createElement('div');
     div.append(document.createElement('hr'));
@@ -3274,18 +3489,27 @@ function slots() {
     }
     try {
       const s = normalizeSave(raw);
-      if (!s || s.version !== 1 || !Array.isArray(s.path) || !s.path.every(Number.isInteger) || !Number.isInteger(s.p) || s.p < 0) throw Error();
+      if (!s) throw Error();
       const savedState = readPage(s.path);
       if (!savedState.page.blocks[s.p]) throw Error();
-      const title = safeTitle(savedState);
-      div.append((j ? j + '　' : '自动　') + title + ' · 第' + (s.p + 1) + '段', document.createElement('br'), s.date || '', document.createElement('br'));
+      const unlockedTitle = !!(s.visits?.at(-1)?.completed || album[savedState.id]);
+      const title = (endingRoute[savedState.id] || savedState.id === 'B-04B') && !unlockedTitle ? '终章' : cleanEndingTitle(savedState.page.title);
+      const reviewTag = Number.isInteger(s.historyNode) && s.historyNode >= 0 ? ' · 回看中' : '';
+      div.append((j ? j + '　' : '自动　') + title + ' · 第' + (s.p + 1) + '段' + reviewTag, document.createElement('br'), s.date || '', document.createElement('br'));
       add('读取', () => restore(s));
       add('导出', () => {
+        const payload = Object.keys(album).length ? { ...s, album: { ...album } } : s;
+        const safeName = title.replace(/[\\/:*?"<>|\s]+/g, '').slice(0, 18) || '存档';
         const a = document.createElement('a');
-        a.download = '凡夫俗子-' + j + '.json';
-        a.href = URL.createObjectURL(new Blob([JSON.stringify(s)], { type: 'application/json' }));
+        a.style.display = 'none';
+        a.download = '凡夫俗子-' + (j ? '存档' + j : '自动') + '-' + safeName + '.json';
+        const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' }));
+        a.href = url;
+        document.body.append(a);
         a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 15000);
+        announce('已导出存档 JSON');
       });
     } catch {
       const warn = document.createElement('p');
@@ -3312,7 +3536,9 @@ function books(all, selectedRoute) {
   ];
   const route = all ? '' : (selectedRoute || nodes[r.id].route);
   if (AUDIO_CONFIG.archive && track !== AUDIO_CONFIG.archive) {
-    if (prevBgmBeforeArchive === null) prevBgmBeforeArchive = { url: track || (!r ? AUDIO_CONFIG.home : ''), offset: track ? bgmCurrentTime() : 0 };
+    if (!returnToEarnedAfterModal && prevBgmBeforeArchive === null) {
+      prevBgmBeforeArchive = { url: track || (!r ? AUDIO_CONFIG.home : ''), offset: track ? bgmCurrentTime() : 0 };
+    }
     bgmSetTrack(AUDIO_CONFIG.archive, 0);
   }
   const routeMap = { 序: [0], A: [0], BC: [1, 2], B: [1], C: [2], D: [3, 0], E: [4, 0] };
@@ -3412,7 +3638,7 @@ function unlockAudioFromGesture() {
     }).catch(() => {});
   }
   const fb = bgmMixer.pair[bgmMixer.activeIdx];
-  if (bgmMixer.usingFallback && bgmMixer.url && fb.paused && !modal.open && !el('earned').open) {
+  if (bgmMixer.usingFallback && bgmMixer.url && fb.paused && !modal.open) {
     const p = fb.play();
     if (p && typeof p.then === 'function') {
       p.then(() => { bgmMixer.pendingResume = false; bgmSyncVolumes(); }).catch(() => {});
