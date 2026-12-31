@@ -385,13 +385,14 @@ function renderActor(item, arm, nod, breathe, turn) {
   const ctx = item.ctx;
   const work = item.work;
   if (!src.complete || !src.naturalWidth) return;
-  const key = [item.pose, arm, item.mood].join('/');
+  const armReady = !a?.arm || isArtSettled(a.arm[4]);
+  const browReady = !a?.brow || isArtSettled(a.brow[4]);
+  const key = [item.pose, arm, item.mood, armReady ? 1 : 0, browReady ? 1 : 0].join('/');
   if (item.key !== key) {
-    if (!isPatchReady(item.pose)) return;
     work.clearRect(0, 0, 760, 1013);
     work.drawImage(src, 0, 0);
-    if (a?.arm) patchFrame(work, a.arm, arm);
-    if (a?.brow) patchFrame(work, a.brow, ({ angry: 2, fear: 1, shock: 1, ask: 3, sly: 3, hesitant: 3 })[item.mood] || 0);
+    if (a?.arm && armReady) patchFrame(work, a.arm, arm);
+    if (a?.brow && browReady) patchFrame(work, a.brow, ({ angry: 2, fear: 1, shock: 1, ask: 3, sly: 3, hesitant: 3 })[item.mood] || 0);
     item.key = key;
   }
   const neck = portraits[item.pose].mouth[1] * 1013 + 72;
@@ -477,7 +478,7 @@ const bookId = '序·书';
 const guestId = '序·客';
 const turn = to => [{ label: '', text: '继续', to }];
 nodes[guestId] = { ...opening, id: guestId, title: '青衣人', blocks: originalOpening.slice(visitor + 1) };
-nodes[bookId] = { ...opening, id: bookId, title: '书上的那一问', blocks: originalOpening.slice(questions + 1, visitor), choices: turn(guestId) };
+nodes[bookId] = { ...opening, id: bookId, title: '书页上的那一问', blocks: originalOpening.slice(questions + 1, visitor), choices: turn(guestId) };
 opening.blocks = originalOpening.slice(0, questions);
 opening.choices = turn(bookId);
 
@@ -519,6 +520,7 @@ promptDialog.onclose = () => {
   const target = promptReturnFocus;
   promptReturnFocus = null;
   restoreFocusSafe(target);
+  recordEnding();
 };
 function openPrompt({ title, message, confirmLabel = '确定', cancelLabel = '取消', danger = false, onConfirm = null }) {
   if (!promptDialog.open) promptReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -593,7 +595,7 @@ function paperSound(reward = false) {
 let endingTimer = 0, endingOwner = null;
 function cancelEnding() { clearTimeout(endingTimer); endingTimer = 0; }
 function readyForEnding() {
-  return r && r.page.end && p === r.page.blocks.length - 1 && viewing < 0 && !reading.isReviewing && !reading.isAnimating && !modal.open && part < 0 && !gesture && !wheelMode && !document.hidden;
+  return r && r.page.end && p === r.page.blocks.length - 1 && viewing < 0 && !reading.isReviewing && !reading.isAnimating && !modal.open && !promptDialog.open && !el('earned').open && part < 0 && !gesture && !wheelMode && !document.hidden;
 }
 function buildEndingSections(state) {
   const prev = journal.at(-2);
@@ -743,6 +745,10 @@ function endingAction(action) {
     if (isEmptyStopState(r) && hasPrevChapter()) {
       arrowNode(-1, 'end');
     } else if (r) {
+      if (centers.length > reading.focusedIndex && reading.focusedIndex >= 0) {
+        position = centers[reading.focusedIndex];
+        paint();
+      }
       renderFrame(reading.focusedIndex, false);
       refreshControls();
     }
@@ -1834,13 +1840,21 @@ function bgmCurrentTime() {
   return bgmMixer.pair[bgmMixer.activeIdx].currentTime || 0;
 }
 function safeSeek(audio, offset) {
+  if (audio._pendingSeek) {
+    audio.removeEventListener('loadedmetadata', audio._pendingSeek);
+    audio._pendingSeek = null;
+  }
   const target = Math.max(0, Number.isFinite(offset) ? offset : 0);
   if (target <= 0) return;
   const apply = () => {
+    audio._pendingSeek = null;
     try { audio.currentTime = target; } catch {}
   };
   if (audio.readyState >= 1) apply();
-  else audio.addEventListener('loadedmetadata', apply, { once: true });
+  else {
+    audio._pendingSeek = apply;
+    audio.addEventListener('loadedmetadata', apply, { once: true });
+  }
 }
 function bgmFallbackPlay(url, startOffset = 0) {
   bgmMixer.usingFallback = true;
@@ -2124,6 +2138,11 @@ function stopVoice() {
   const prevSpeaking = reading.speakingIndex;
   cutPerformance();
   voice.onended = null;
+  voice.onerror = null;
+  if (voice._pendingSeek) {
+    voice.removeEventListener('loadedmetadata', voice._pendingSeek);
+    voice._pendingSeek = null;
+  }
   voice.pause();
   cancelAnimationFrame(voiceFrame);
   part = -1;
@@ -2185,11 +2204,16 @@ function speak(index, time = 0, wait = false, targetIndex = reading.focusedIndex
   voicedState = r;
   voicedIndex = targetIndex;
   voice.src = asset('assets/audio/voices/' + voiceFile[queue[index].i] + '.mp3');
-  voice.currentTime = time;
-  warmNextVoice(index, r, p);
+  safeSeek(voice, time);
+  warmNextVoice(index, r, targetIndex);
   volumes();
   followAfter = 0;
   voice.onended = () => { if (voice.ended && part === index) speak(index + 1, 0, false, targetIndex); };
+  voice.onerror = () => {
+    if (part !== index) return;
+    if (queue[index + 1]) speak(index + 1, 0, false, targetIndex);
+    else { stopVoice(); recordEnding(); }
+  };
   if (!wait) {
     const p = voice.play();
     if (p && typeof p.then === 'function') {
@@ -2523,6 +2547,10 @@ function forward(fromKeyboard = false) {
   if (options.children.length) return;
   if (p + 1 < r.page.blocks.length) unlock();
   else if (r.page.end) {
+    if (centers.length > reading.focusedIndex && reading.focusedIndex >= 0) {
+      position = centers[reading.focusedIndex];
+      paint();
+    }
     stopVoice();
     if (endingOwner === r) openEarnedCard(r, { playUnlock: false });
     else recordEnding();
@@ -2861,17 +2889,21 @@ function startProloguePara(idx) {
   }
   const myToken = prologueState.token;
   const pdata = paras[idx];
+  const reuseSrc = prologueVoice.src && prologueVoice.src.endsWith(pdata.file);
   prologueVoice.onended = null;
   prologueVoice.onerror = null;
   prologueVoice.pause();
-  prologueVoice.src = pdata.file;
-  prologueVoice.currentTime = 0;
+  if (!reuseSrc) prologueVoice.src = pdata.file;
+  try { prologueVoice.currentTime = 0; } catch {}
   prologueVoice.volume = (opt.mute || opt.voiceMute) ? 0 : clamp(opt.voice / 100, 0, 1);
   prologueVoice.defaultPlaybackRate = prologueVoice.playbackRate = opt.voiceRate || 1.0;
   prologueVoice.preservesPitch = true;
   prologueVoice.onended = () => {
     if (myToken !== prologueState.token) return;
     bgmSyncVolumes();
+    if (isStill() && prologueState.active && idx + 1 < paras.length) {
+      startProloguePara(idx + 1);
+    }
   };
   prologueVoice.onerror = () => {
     if (myToken !== prologueState.token) return;
@@ -3059,6 +3091,7 @@ async function openPrologue() {
     wasPlayingBeforeModal = false;
     returnToEarnedAfterModal = false;
     dialogSection = '';
+    suppressModalClose = true;
     modal.close();
   }
   prologue.hidden = false;
@@ -3080,6 +3113,25 @@ async function openPrologue() {
   ensurePrologueScratch();
   // Ensure calligraphy fonts are loaded before canvas glyph measurement
   if (!arePrologueFontsLoaded()) {
+    // Unlock prologueVoice synchronously within the user gesture stack (Safari / iOS WKWebView)
+    const firstFile = PROLOGUE_AUDIO?.paragraphs?.[0]?.file;
+    if (firstFile && !opt.mute && !opt.voiceMute) {
+      try {
+        prologueVoice.onended = null;
+        prologueVoice.onerror = null;
+        prologueVoice.src = firstFile;
+        prologueVoice.volume = 0;
+        const unlockPromise = prologueVoice.play();
+        if (unlockPromise && typeof unlockPromise.then === 'function') {
+          unlockPromise.then(() => {
+            if (myToken === prologueState.token && prologueState.audioPara === -1) {
+              prologueVoice.pause();
+              try { prologueVoice.currentTime = 0; } catch {}
+            }
+          }).catch(() => {});
+        }
+      } catch {}
+    }
     try {
       await Promise.race([
         Promise.all([
@@ -3094,6 +3146,7 @@ async function openPrologue() {
   layoutPrologue();
   if (isStill()) {
     onPrologueComplete();
+    startProloguePara(0);
     return;
   }
   startProloguePara(0);
@@ -3113,6 +3166,10 @@ function closePrologue() {
   prologueVoice.onended = null;
   prologueVoice.onerror = null;
   prologueVoice.pause();
+  for (const a of prologuePreloadPool.values()) {
+    try { a.pause(); a.removeAttribute('src'); a.load(); } catch {}
+  }
+  prologuePreloadPool.clear();
   prologue.hidden = true;
   bgmSyncVolumes();
   syncDustLoop();
@@ -3416,7 +3473,7 @@ function resetSettings() {
   settings();
 }
 async function aboutLicense() {
-  show('关于与字体许可', '<p><strong>《凡夫俗子》V4.7</strong> · 五线合编 Seed-Audio 1.5 全量配音互动文学游戏</p><p>正文字体采用「霞鹜文楷 / LXGW WenKai」，封面与文学序幕采用「马善政毛笔楷书 / Ma Shan Zheng」「Allura」「Pinyon Script」（均基于 SIL Open Font License 1.1 开源许可）。</p><pre id="licenseText" class="license-pre">正在加载许可文本…</pre><div class="panel-actions"><button type="button" onclick="settings()">返回设置</button></div>');
+  show('关于与字体许可', '<p><strong>《凡夫俗子》V4.8</strong> · 五线合编 Seed-Audio 1.5 全量配音互动文学游戏</p><p>正文字体采用「霞鹜文楷 / LXGW WenKai」，封面与文学序幕采用「马善政毛笔楷书 / Ma Shan Zheng」「Allura」「Pinyon Script」（均基于 SIL Open Font License 1.1 开源许可）。</p><pre id="licenseText" class="license-pre">正在加载许可文本…</pre><div class="panel-actions"><button type="button" onclick="settings()">返回设置</button></div>');
   try {
     const res = await fetch('assets/fonts/OFL-LICENSE.txt');
     el('licenseText').textContent = res.ok ? await res.text() : '请查阅项目目录 assets/fonts/OFL-LICENSE.txt';
@@ -3664,6 +3721,7 @@ Promise.race([
   ]),
   new Promise(res => setTimeout(res, 1200))
 ]).catch(() => {}).finally(() => {
+  window.__appBooted = true;
   menu({ cover: true });
   const loader = el('bootLoader');
   if (loader) {
