@@ -340,7 +340,11 @@ function performParagraph(state, index, live) {
     item.fig.style.setProperty('--deep', figCount > 2 && slot % 2 === 0 ? '.86' : '1');
   }
   if (sheet?.[pos + 1]) {
-    for (const actor of sheet[pos + 1].actors) warmPose(pose(actor, 'calm', 'rest'));
+    const nextCue = sheet[pos + 1];
+    for (const actor of nextCue.actors) {
+      const nextPrimary = nextCue.subject === actor;
+      warmPose(pose(actor, nextPrimary ? nextCue.mood : 'calm', nextPrimary ? nextCue.gesture : 'rest'));
+    }
   }
   ensureStageTick();
 }
@@ -836,6 +840,10 @@ function endingPage(id) {
 // ---------- Guide Modal (with Touch Guidance & Clean Hit Targets) ----------
 function guide(begin = false) {
   if (begin && !prologue.hidden) return;
+  if (begin) {
+    warmAfterCover();
+    warmPrologueAudio([0, 1]);
+  }
   if (begin && read('skipGuide')) { openPrologue(); return; }
   show(
     '阅读与操作',
@@ -1590,9 +1598,7 @@ function warmUpcomingBgm(nodeId = '') {
   const targets = new Set();
   if (!nodeId) {
     if (AUDIO_CONFIG.bgm['0']) targets.add(AUDIO_CONFIG.bgm['0']);
-    if (AUDIO_CONFIG.archive) targets.add(AUDIO_CONFIG.archive);
   } else {
-    if (AUDIO_CONFIG.archive) targets.add(AUDIO_CONFIG.archive);
     const node = nodes[nodeId];
     for (const ch of (node?.choices || [])) {
       for (const u of bgmUrlsForNode(ch.to)) targets.add(u);
@@ -1608,10 +1614,11 @@ function warmUpcomingBgm(nodeId = '') {
   if (!list.length) return;
   clearTimeout(bgmWarmTimer);
   const run = () => { list.forEach(u => preloadBgm(u)); };
+  const delay = !nodeId ? 2200 : 120;
   if (typeof requestIdleCallback === 'function') {
-    bgmWarmTimer = setTimeout(() => requestIdleCallback(run, { timeout: 600 }), 120);
+    bgmWarmTimer = setTimeout(() => requestIdleCallback(run, { timeout: 600 }), delay);
   } else {
-    bgmWarmTimer = setTimeout(run, 150);
+    bgmWarmTimer = setTimeout(run, delay);
   }
 }
 const bgmMixer = {
@@ -1632,6 +1639,8 @@ const bgmMixer = {
 };
 bgmMixer.pair[0].loop = true;
 bgmMixer.pair[1].loop = true;
+bgmMixer.pair[0].preload = 'auto';
+bgmMixer.pair[1].preload = 'auto';
 
 function ensureBgmNodes() {
   const c = getSoundContext();
@@ -1726,24 +1735,25 @@ async function bgmSetTrack(url, startOffset = 0) {
   track = url;
   const c = ensureBgmNodes();
   if (!c) { bgmFallbackPlay(url, startOffset); return; }
-  // Fade out previous track immediately before waiting for fetch/decode
-  if (isSwitch && bgmMixer.source && bgmMixer.fade) {
-    const now = c.currentTime;
-    const oldSrc = bgmMixer.source;
-    const oldFade = bgmMixer.fade;
-    bgmMixer.source = null;
-    bgmMixer.fade = null;
-    oldFade.gain.cancelScheduledValues(now);
-    oldFade.gain.setValueAtTime(oldFade.gain.value, now);
-    oldFade.gain.linearRampToValueAtTime(0.0001, now + 0.22);
-    try { oldSrc.stop(now + 0.25); } catch {}
+  // Streaming-first: if buffer is not yet decoded in memory, stream immediately via HTMLAudioElement
+  // instead of awaiting the full 1.15 MB download+decode (avoids 4-6s silence & duplicate download).
+  if (!bgmBuffers.has(url)) {
+    if (isSwitch && bgmMixer.source && bgmMixer.fade) {
+      const now = c.currentTime;
+      const oldSrc = bgmMixer.source;
+      const oldFade = bgmMixer.fade;
+      bgmMixer.source = null;
+      bgmMixer.fade = null;
+      oldFade.gain.cancelScheduledValues(now);
+      oldFade.gain.setValueAtTime(oldFade.gain.value, now);
+      oldFade.gain.linearRampToValueAtTime(0.0001, now + 0.22);
+      try { oldSrc.stop(now + 0.25); } catch {}
+    }
+    bgmFallbackPlay(url, startOffset);
+    return;
   }
   try {
-    let buf = bgmBuffers.get(url);
-    if (!buf) {
-      buf = await preloadBgm(url);
-      if (!buf) throw new Error('BGM decode failed');
-    }
+    const buf = bgmBuffers.get(url);
     if (myToken !== bgmMixer.token) return;
     bgmMixer.usingFallback = false;
     bgmMixer.fadeActive = false;
@@ -2002,6 +2012,27 @@ function syncReviewVoice(index, { replay = true } = {}) {
   }
   refreshControls();
 }
+const voicePreloader = new Audio();
+voicePreloader.preload = 'auto';
+let preloadedVoiceUrl = '';
+function warmNextVoice(index, state, blockIdx) {
+  let nextUrl = '';
+  if (queue[index + 1]) {
+    nextUrl = asset('assets/audio/voices/' + voiceFile[queue[index + 1].i] + '.mp3');
+  } else {
+    const nextBlock = state?.page?.blocks?.[blockIdx + 1];
+    if (nextBlock) {
+      const targetId = [bookId, guestId].includes(state.id) ? story.start : state.id;
+      const nextClip = clips.find(clip => clip.id === targetId && clip.t === nextBlock.text);
+      if (nextClip) nextUrl = asset('assets/audio/voices/' + voiceFile[nextClip.i] + '.mp3');
+    }
+  }
+  if (nextUrl && nextUrl !== preloadedVoiceUrl) {
+    preloadedVoiceUrl = nextUrl;
+    voicePreloader.src = nextUrl;
+  }
+}
+
 function speak(index, time = 0, wait = false, targetIndex = reading.focusedIndex) {
   stopVoice();
   if (!queue[index]) { recordEnding(); return; }
@@ -2011,6 +2042,7 @@ function speak(index, time = 0, wait = false, targetIndex = reading.focusedIndex
   voicedIndex = targetIndex;
   voice.src = asset('assets/audio/voices/' + voiceFile[queue[index].i] + '.mp3');
   voice.currentTime = time;
+  warmNextVoice(index, r, p);
   volumes();
   followAfter = 0;
   voice.onended = () => { if (voice.ended && part === index) speak(index + 1, 0, false, targetIndex); };
@@ -2230,6 +2262,7 @@ function preparePage(musicOffset = 0, allowLive = true) {
   }
   syncDecisionCue();
   renderFrame(p, allowLive && viewing < 0 && !restoring, musicOffset);
+  if (!queue.length) warmNextVoice(-1, r, p);
 }
 
 function unlock(choice) {
@@ -2329,6 +2362,7 @@ function revealHomeMenu() {
   home.dataset.phase = 'menu';
   if (homeEnterHint) homeEnterHint.innerHTML = '按 <kbd>Enter</kbd> 开始游戏';
   playSfxById('ui_modal', 0.24, { rate: 1.06 });
+  warmAfterCover();
   const primary = home.querySelector('.home-actions .primary');
   if (primary) {
     requestAnimationFrame(() => primary.focus({ preventScroll: true }));
@@ -2344,12 +2378,42 @@ home.addEventListener('click', (e) => {
 // ---------- Literary Prologue (Pure Torn Parchment Spread + pt-PT Synced Ink + Quill Scratch SFX) ----------
 const prologueVoice = new Audio();
 prologueVoice.preload = 'auto';
+const prologuePreloadPool = new Map();
+function warmPrologueAudio(indices) {
+  const paras = PROLOGUE_AUDIO?.paragraphs || [];
+  for (const idx of indices) {
+    if (idx < 0 || idx >= paras.length || prologuePreloadPool.has(idx)) continue;
+    try {
+      const a = new Audio();
+      a.preload = 'auto';
+      a.src = paras[idx].file;
+      a.load();
+      prologuePreloadPool.set(idx, a);
+    } catch {}
+  }
+}
+let coverWarmDone = false;
+let coverWarmTimer = 0;
+function warmAfterCover() {
+  if (coverWarmDone) return;
+  coverWarmDone = true;
+  clearTimeout(coverWarmTimer);
+  try {
+    document.fonts.load('36px "Letter"', 'No fundo da China fábula história').catch(() => {});
+    document.fonts.load('24px "Manuscript"', '一个抄写员的星期天凡夫俗子').catch(() => {});
+  } catch {}
+  artImage('assets/images/paper-folio.webp');
+  artImage('assets/images/paper-portrait.webp');
+  artImage('assets/images/places/place_00.webp');
+  warmPrologueAudio([0, 1]);
+}
 const prologueMeter = document.createElement('canvas').getContext('2d');
 const prologueState = {
   active: false,
   finished: false,
   para: 0,
   paraMs: 0,
+  waitStartedAt: 0,
   audioPara: -1,
   audioFailed: false,
   lines: [],
@@ -2361,8 +2425,18 @@ const prologueState = {
   resizeTimer: 0,
   scratchGain: null,
   scratchNodeReady: false,
+  fontsReady: false,
   token: 0
 };
+
+function arePrologueFontsLoaded() {
+  try {
+    return document.fonts.check('36px "Letter"', 'No fundo da China fábula história')
+      && document.fonts.check('36px "Quill"', 'tocarás tu a campainha?');
+  } catch {
+    return true;
+  }
+}
 
 function isMobilePrologue() {
   return window.innerWidth <= 850 || window.innerWidth <= window.innerHeight;
@@ -2402,7 +2476,7 @@ function setPrologueScratch(level) {
   } catch {}
 }
 function measurePrologue(str, size, font = 'Letter') {
-  prologueMeter.font = size + 'px ' + font;
+  prologueMeter.font = size + 'px "' + font + '", serif';
   return prologueMeter.measureText(str).width;
 }
 function preparePrologueLine(str, size, font, paraIdx, group, paraWords, stateCursor) {
@@ -2422,7 +2496,7 @@ function preparePrologueLine(str, size, font, paraIdx, group, paraWords, stateCu
   c.style.width = (c.width / ratio) + 'px';
   c.style.height = (c.height / ratio) + 'px';
   ctx2.scale(ratio, ratio);
-  ctx2.font = size + 'px ' + font;
+  ctx2.font = size + 'px "' + font + '", serif';
   ctx2.fillStyle = paraIdx === 6 ? '#241309' : '#41271a';
   ctx2.fillText(str, pad, size * 1.27);
 
@@ -2526,6 +2600,7 @@ function layoutPrologue() {
   prologueState.lines = [];
   prologueState.paraTotalMs = [];
   prologueState.singleCol = isMobilePrologue();
+  prologueState.fontsReady = arePrologueFontsLoaded();
 
   const width = Math.max(220, leftCopy.clientWidth || (window.innerWidth * 0.4));
   const longest = Math.max(...paras.flatMap(pr => pr.text.split('\n')).map(t => measurePrologue(t, 1, 'Letter')));
@@ -2596,8 +2671,10 @@ function startProloguePara(idx) {
   }
   prologueState.para = idx;
   prologueState.paraMs = 0;
+  prologueState.waitStartedAt = performance.now();
   prologueState.audioPara = idx;
   prologueState.audioFailed = false;
+  warmPrologueAudio([idx + 1, idx + 2]);
   for (const l of prologueState.lines) {
     if (l.paraIndex < idx && !l.done) {
       l.draw(1);
@@ -2695,13 +2772,25 @@ function prologueTick(now) {
   if (!prologueState.finished && !document.hidden && !modal.open) {
     const i = prologueState.para;
     const rate = opt.voiceRate || 1.0;
-    const audioDriving = prologueState.audioPara === i
-      && !prologueState.audioFailed
+    const audioMutedOrOff = opt.mute || opt.voiceMute || prologueState.audioFailed;
+    const audioEnded = prologueVoice.ended;
+    const audioDriving = !audioMutedOrOff
+      && prologueState.audioPara === i
       && !prologueVoice.paused
-      && !prologueVoice.ended
+      && !audioEnded
       && prologueVoice.readyState >= 2;
+    const audioBuffering = !audioMutedOrOff
+      && prologueState.audioPara === i
+      && !audioEnded
+      && prologueVoice.readyState < 2
+      && (now - prologueState.waitStartedAt) < 4500;
     if (audioDriving) {
       prologueState.paraMs = Math.max(prologueState.paraMs, prologueVoice.currentTime * 1000);
+    } else if (audioBuffering) {
+      // Hold ink pen while audio buffers over slow network — prevents voice/ink desync
+      setPrologueScratch(0);
+      if (!prologueState.finished) prologueState.frame = requestAnimationFrame(prologueTick);
+      return;
     } else {
       prologueState.paraMs += dt * rate;
     }
@@ -2755,6 +2844,30 @@ function prologueTick(now) {
   }
 }
 
+function rerenderProloguePreservingProgress() {
+  if (!prologueState.active || prologue.hidden) return;
+  const curPara = prologueState.para;
+  const curMs = prologueState.paraMs;
+  const wasDone = prologueState.finished;
+  layoutPrologue();
+  if (wasDone) {
+    for (const l of prologueState.lines) { l.draw(1); l.done = true; }
+  } else {
+    for (const l of prologueState.lines) {
+      if (l.paraIndex < curPara) { l.draw(1); l.done = true; }
+      else if (l.paraIndex === curPara && l.endMs <= curMs) { l.draw(1); l.done = true; }
+    }
+    const activeLine = prologueState.lines.find(l => l.paraIndex === curPara && !l.done) || prologueState.lines.at(-1);
+    scrollPrologueToLine(activeLine, true);
+  }
+}
+function maybeUpgradePrologueFonts() {
+  if (prologueState.active && !prologue.hidden && !prologueState.fontsReady && arePrologueFontsLoaded()) {
+    rerenderProloguePreservingProgress();
+  }
+}
+document.fonts.addEventListener?.('loadingdone', maybeUpgradePrologueFonts);
+
 async function openPrologue() {
   getSoundContext();
   closePrologue();
@@ -2788,12 +2901,17 @@ async function openPrologue() {
   if (AUDIO_CONFIG.bgm['0']) bgmSetTrack(AUDIO_CONFIG.bgm['0'], 0);
   ensurePrologueScratch();
   // Ensure calligraphy fonts are loaded before canvas glyph measurement
-  try {
-    await Promise.race([
-      Promise.all(['Letter', 'Quill'].map(f => document.fonts.load('36px ' + f))),
-      new Promise(res => setTimeout(res, 650))
-    ]);
-  } catch {}
+  if (!arePrologueFontsLoaded()) {
+    try {
+      await Promise.race([
+        Promise.all([
+          document.fonts.load('36px "Letter"', 'No fundo da China fábula história'),
+          document.fonts.load('36px "Quill"', 'tocarás tu a campainha?')
+        ]),
+        new Promise(res => setTimeout(res, 8000))
+      ]);
+    } catch {}
+  }
   if (myToken !== prologueState.token || !prologueState.active) return;
   layoutPrologue();
   if (isStill()) {
@@ -2872,6 +2990,8 @@ function menu({ cover = false } = {}) {
   resume.title = resume.disabled ? '暂无自动存档' : '从上次自动保存处继续';
   syncDustLoop();
   if (AUDIO_CONFIG.home) bgmSetTrack(AUDIO_CONFIG.home, 0);
+  clearTimeout(coverWarmTimer);
+  coverWarmTimer = setTimeout(() => { warmAfterCover(); }, 900);
   warmUpcomingBgm('');
 }
 
@@ -2942,21 +3062,7 @@ onresize = () => {
   if (prologueState.active && !prologue.hidden) {
     clearTimeout(prologueState.resizeTimer);
     prologueState.resizeTimer = setTimeout(() => {
-      if (!prologueState.active || prologue.hidden) return;
-      const curPara = prologueState.para;
-      const curMs = prologueState.paraMs;
-      const wasDone = prologueState.finished;
-      layoutPrologue();
-      if (wasDone) {
-        for (const l of prologueState.lines) { l.draw(1); l.done = true; }
-      } else {
-        for (const l of prologueState.lines) {
-          if (l.paraIndex < curPara) { l.draw(1); l.done = true; }
-          else if (l.paraIndex === curPara && l.endMs <= curMs) { l.draw(1); l.done = true; }
-        }
-        const activeLine = prologueState.lines.find(l => l.paraIndex === curPara && !l.done) || prologueState.lines.at(-1);
-        scrollPrologueToLine(activeLine, true);
-      }
+      rerenderProloguePreservingProgress();
     }, 180);
   }
 };
@@ -2965,6 +3071,50 @@ document.querySelector('article').addEventListener('click', event => {
 });
 
 // ---------- Scene & Music ----------
+let sceneSwapToken = 0;
+function sceneUrlForIndex(j) {
+  return j === 12
+    ? 'assets/images/cover.webp'
+    : ('assets/images/places/place_' + String(j).padStart(2, '0') + '.webp');
+}
+function applySceneBackground(sceneUrl) {
+  const myTok = ++sceneSwapToken;
+  const commit = () => {
+    if (myTok !== sceneSwapToken) return;
+    scene.style.backgroundImage = 'url(' + sceneUrl + ')';
+    scene.style.backgroundSize = 'cover';
+    scene.style.backgroundPosition = 'center';
+    scene.getAnimations().forEach(a => a.cancel());
+    if (!isStill()) scene.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 530 });
+  };
+  if (isArtSettled(sceneUrl)) {
+    commit();
+    return;
+  }
+  const img = artImage(sceneUrl);
+  img.addEventListener('load', commit, { once: true });
+}
+function warmUpcomingScenes(state, blockIdx) {
+  const targets = new Set();
+  for (const delta of [1, 2]) {
+    const ref = rawBlockRef(state, blockIdx + delta);
+    if (ref.pos >= 0) {
+      const key = ref.originalId + '#' + ref.pos;
+      if (Object.hasOwn(BLOCK_SCENE_OVERRIDES, key)) targets.add(BLOCK_SCENE_OVERRIDES[key]);
+    }
+  }
+  const node = nodes[state.id];
+  const routeScene = { 序: 0, A: 3, BC: 0, B: 5, C: 6, D: 9, E: 11 };
+  for (const ch of (node?.choices || [])) {
+    const targetNode = nodes[ch.to];
+    if (!targetNode) continue;
+    if (Object.hasOwn(SCENE_OVERRIDES, targetNode.id)) targets.add(SCENE_OVERRIDES[targetNode.id]);
+    else if (Object.hasOwn(routeScene, targetNode.route)) targets.add(targetNode.id === 'B-02' ? 5 : routeScene[targetNode.route]);
+  }
+  for (const j of targets) {
+    if (j !== place) artImage(sceneUrlForIndex(j));
+  }
+}
 function renderFrame(i, live, musicOffset = 0) {
   const route = nodes[r.id].route;
   const t = r.page.blocks[i].text;
@@ -3000,19 +3150,13 @@ function renderFrame(i, live, musicOffset = 0) {
   if (place !== j) {
     place = j;
     fitScene();
-    const sceneUrl = j === 12
-      ? 'assets/images/cover.webp'
-      : ('assets/images/places/place_' + String(j).padStart(2, '0') + '.webp');
-    scene.style.backgroundImage = 'url(' + sceneUrl + ')';
-    scene.style.backgroundSize = 'cover';
-    scene.style.backgroundPosition = 'center';
-    scene.getAnimations().forEach(a => a.cancel());
-    if (!isStill()) scene.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 530 });
+    applySceneBackground(sceneUrlForIndex(j));
   }
   performParagraph(r, i, live);
   const bgmUrl = AUDIO_CONFIG.byNode?.[r.id] || AUDIO_CONFIG.bgm[String(m)] || '';
   if (bgmUrl && bgmUrl !== track) bgmSetTrack(bgmUrl, musicOffset);
   warmUpcomingBgm(r.id);
+  warmUpcomingScenes(r, i);
   if (live) {
     const cues = rawRef.pos >= 0 ? AUDIO_CONFIG.blockSfx?.[rawRef.originalId + '#' + rawRef.pos] : null;
     if (cues?.length) {
@@ -3277,11 +3421,17 @@ for (const evt of ['pointerdown', 'pointerup', 'click', 'touchstart', 'touchend'
 }
 
 // Initialize app & dismiss boot loader after cover fonts are ready (bounded timeout)
-document.fonts.ready.then(() => { if (r) size(); });
+document.fonts.ready.then(() => {
+  if (r) size();
+  maybeUpgradePrologueFonts();
+});
 size();
 Promise.race([
-  Promise.all(['Brush', 'Quill'].map(f => document.fonts.load('36px ' + f))),
-  new Promise(res => setTimeout(res, 600))
+  Promise.all([
+    document.fonts.load('36px "Brush"', '凡夫俗子'),
+    document.fonts.load('36px "Quill"', 'Tocarás Tu a Campainha?')
+  ]),
+  new Promise(res => setTimeout(res, 1200))
 ]).catch(() => {}).finally(() => {
   menu({ cover: true });
   const loader = el('bootLoader');
