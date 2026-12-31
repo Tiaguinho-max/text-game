@@ -239,6 +239,8 @@ button:disabled {
   z-index: 3;
   margin: 0;
   padding: 4px 12px;
+  max-width: 92vw;
+  text-align: center;
   font-size: 13px;
   line-height: 1.4;
   letter-spacing: .16em;
@@ -384,19 +386,7 @@ body.still .home-enter-hint { animation: none; opacity: .82; }
   justify-content: center;
   gap: 6px;
   padding: 6px 0 max(10px, env(safe-area-inset-bottom));
-  /* Pre-reserve exact final height from frame 0 so parchment book NEVER shifts when revealed */
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transform: translateY(6px);
-  transition: none;
-}
-.prologue-footer.is-ready {
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-  transform: none;
-  transition: opacity .75s ease, transform .75s cubic-bezier(.22, .61, .36, 1), visibility 0s linear 0s;
+  /* Always occupies exact final height from frame 0 so parchment book NEVER shifts */
 }
 .prologue-go {
   color: #f6e1b8;
@@ -406,8 +396,23 @@ body.still .home-enter-hint { animation: none; opacity: .82; }
   font-size: 16px;
   letter-spacing: .16em;
   text-shadow: 0 1px 6px rgba(0, 0, 0, .86);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(4px);
+  transition: opacity .75s ease, transform .75s cubic-bezier(.22, .61, .36, 1), visibility 0s linear .75s;
+}
+.prologue-footer.is-ready .prologue-go {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: none;
+  transition: opacity .75s ease, transform .75s cubic-bezier(.22, .61, .36, 1), visibility 0s linear 0s;
 }
 .prologue-go:disabled {
+  opacity: 0;
+}
+.prologue-footer.is-ready .prologue-go:disabled {
   opacity: 1;
 }
 .prologue-go:hover,
@@ -419,15 +424,20 @@ body.still .home-enter-hint { animation: none; opacity: .82; }
 }
 .prologue-enter-hint {
   margin: 0;
+  max-width: 92vw;
+  text-align: center;
   font-size: 13px;
   line-height: 1.4;
   letter-spacing: .16em;
   white-space: nowrap;
   color: rgba(243, 219, 179, .86);
+  opacity: .55;
   text-shadow: 0 1px 6px rgba(0, 0, 0, .85);
   pointer-events: none;
+  transition: opacity .6s ease;
 }
 .prologue-footer.is-ready .prologue-enter-hint {
+  opacity: 1;
   animation: prologue-hint-breathe 2.8s ease-in-out infinite;
 }
 .prologue-enter-hint kbd {
@@ -551,6 +561,9 @@ body.still .home-enter-hint { animation: none; opacity: .82; }
 }
 #scene.bell-closeup {
   background-position: 73% center !important;
+}
+#scene.flip-x {
+  transform: translate(-50%, -50%) scaleX(-1);
 }
 
 /* Portraits Stage — unclipped framing with soft bottom feather */
@@ -1661,6 +1674,31 @@ dialog#promptDialog button.prompt-danger {
   }
 }
 
+@media (max-width: 600px) {
+  .home-enter-hint,
+  .prologue-enter-hint {
+    font-size: 12.5px;
+    letter-spacing: .08em;
+    white-space: normal;
+  }
+}
+@media (max-width: 560px) {
+  .keys {
+    grid-template-columns: auto 1fr;
+    gap: 8px 10px;
+    font-size: 14px;
+    max-width: 100%;
+    margin: 8px auto;
+  }
+  .keys dt {
+    text-align: left;
+    line-height: 1.75;
+  }
+  .keys kbd {
+    font-size: 12px;
+    padding: 1px 5px;
+  }
+}
 @media (max-height: 640px) {
   .home-enter-hint {
     position: static;

@@ -211,6 +211,8 @@ const BLOCK_SCENE_OVERRIDES = {
   '结局D-8#0': 0, '结局D-8#1': 0, '结局D-8#2': 0, '结局D-8#3': 0, '结局D-8#4': 0, '结局D-8#5': 0,
   'E-05乙#1': 11, 'E-06#5': 11, 'E-07乙#3': 2, 'E-09#2': 11, 'E-15#4': 11
 };
+// 无损 CSS 水平镜像白名单（右偏主体避开右侧羊皮纸文本框遮挡）
+const FLIP_SCENES = new Set([1, 6, 7, 8, 11, 12]);
 function updateOffstageTag(label = '') {
   if (!offstageTag) return;
   if (label) {
@@ -852,20 +854,14 @@ function guide(begin = false) {
   show(
     '阅读与操作',
     '<p>在翻开这本书以前，请记住这几种翻阅它的方式。</p>'
-    + '<p class="touch-tip">触屏操作：轻点画面或正文继续，上下滑动回看，轻点选项抉择</p>'
     + '<dl class="keys">'
     + [
-      ['Enter / 空格', '阅读下一段'],
-      ['←　→', '翻阅故事章节'],
-      ['↑　↓', '回看文字或切换选项'],
-      ['1 2 3 4', '直接选择对应选项'],
-      ['A B C D', '直接选择对应选项'],
-      ['Enter', '确认当前选中的选项'],
-      ['鼠标滚轮', '上下翻阅已出现的文字'],
-      ['鼠标点击', '继续阅读或选择选项'],
-      ['Esc', '关闭当前窗口'],
-      ['连续按下 Enter', '快速推进剧情']
-    ].map(([k, v]) => '<dt><kbd>' + k + '</kbd></dt><dd>' + v + '</dd>').join('')
+      ['<kbd>点击屏幕</kbd> / <kbd>Enter</kbd> / <kbd>空格</kbd>', '阅读下一段（连按可快进）'],
+      ['<kbd>上下滑动</kbd> / <kbd>滚轮</kbd> / <kbd>↑</kbd> <kbd>↓</kbd>', '回看前文、下拉长文或切换选项'],
+      ['<kbd>点击选项</kbd> / <kbd>1–4</kbd> / <kbd>A–D</kbd>', '作出抉择'],
+      ['<kbd>上一段</kbd> / <kbd>←</kbd> <kbd>→</kbd>', '退回上段或翻阅已读章节'],
+      ['<kbd>关闭</kbd> / <kbd>Esc</kbd>', '关闭当前窗口']
+    ].map(([k, v]) => '<dt>' + k + '</dt><dd>' + v + '</dd>').join('')
     + '</dl>'
     + '<div class="skip-wrap"><label class="skip"><input type="checkbox" id="skipGuide"><span>下次不再显示</span></label></div>'
     + '<button type="button" id="openBook">' + (begin ? '〔 开始阅读 〕' : '〔 返回设置 〕') + '</button>'
@@ -2364,7 +2360,7 @@ function forward(fromKeyboard = false) {
 function revealHomeMenu() {
   if (home.hidden || home.dataset.phase === 'menu') return;
   home.dataset.phase = 'menu';
-  if (homeEnterHint) homeEnterHint.innerHTML = '按 <kbd>Enter</kbd> 开始游戏';
+  if (homeEnterHint) homeEnterHint.innerHTML = '点击「开始游戏」或按 <kbd>Enter</kbd> 开始';
   playSfxById('ui_modal', 0.24, { rate: 1.06 });
   warmAfterCover();
   const primary = home.querySelector('.home-actions .primary');
@@ -2733,6 +2729,8 @@ function onPrologueComplete() {
   el('prologueSkip').hidden = true;
   const pf = el('prologueFooter');
   if (pf) pf.classList.add('is-ready');
+  const ph = el('prologueEnterHint');
+  if (ph) ph.innerHTML = '点击屏幕或按 <kbd>Enter</kbd> 进入正式剧情';
   const goBtn = el('prologueGo');
   if (goBtn) {
     goBtn.disabled = false;
@@ -2894,6 +2892,8 @@ async function openPrologue() {
   document.activeElement?.blur();
   const pf = el('prologueFooter');
   if (pf) pf.classList.remove('is-ready');
+  const ph = el('prologueEnterHint');
+  if (ph) ph.innerHTML = '点击屏幕或按 <kbd>Enter</kbd> 快进';
   const goBtn = el('prologueGo');
   if (goBtn) {
     goBtn.disabled = true;
@@ -2982,7 +2982,7 @@ function menu({ cover = false } = {}) {
   home.hidden = false;
   home.dataset.phase = cover ? 'cover' : 'menu';
   if (homeEnterHint) {
-    homeEnterHint.innerHTML = cover ? '按 <kbd>Enter</kbd> 展开选项' : '按 <kbd>Enter</kbd> 开始游戏';
+    homeEnterHint.innerHTML = cover ? '点击屏幕或按 <kbd>Enter</kbd> 展开选项' : '点击「开始游戏」或按 <kbd>Enter</kbd> 开始';
   }
   game.hidden = true;
   const autoSaveData = normalizeSave(read('auto'));
@@ -3081,13 +3081,14 @@ function sceneUrlForIndex(j) {
     ? 'assets/images/cover.webp'
     : ('assets/images/places/place_' + String(j).padStart(2, '0') + '.webp');
 }
-function applySceneBackground(sceneUrl) {
+function applySceneBackground(sceneUrl, sceneIndex = place) {
   const myTok = ++sceneSwapToken;
   const commit = () => {
     if (myTok !== sceneSwapToken) return;
     scene.style.backgroundImage = 'url(' + sceneUrl + ')';
     scene.style.backgroundSize = 'cover';
     scene.style.backgroundPosition = 'center';
+    scene.classList.toggle('flip-x', FLIP_SCENES.has(sceneIndex));
     scene.getAnimations().forEach(a => a.cancel());
     if (!isStill()) scene.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 530 });
   };
@@ -3154,7 +3155,7 @@ function renderFrame(i, live, musicOffset = 0) {
   if (place !== j) {
     place = j;
     fitScene();
-    applySceneBackground(sceneUrlForIndex(j));
+    applySceneBackground(sceneUrlForIndex(j), j);
   }
   performParagraph(r, i, live);
   const bgmUrl = AUDIO_CONFIG.byNode?.[r.id] || AUDIO_CONFIG.bgm[String(m)] || '';
