@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>凡夫俗子</title>
+<meta name="description" content="《凡夫俗子》——根据《满大人》《男看护》《罪与罚》《续黄粱》《道林·格雷的画像》五部文学名著合编的配音互动文学游戏。">
+<meta property="og:title" content="凡夫俗子">
+<meta property="og:description" content="一个抄写员的星期天，和五条通往不同命运的路。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://tiaguinho-max.github.io/text-game/">
+<meta property="og:image" content="https://tiaguinho-max.github.io/text-game/assets/images/share-cover.jpg">
+<meta property="og:image:width" content="600">
+<meta property="og:image:height" content="600">
+<meta itemprop="name" content="凡夫俗子">
+<meta itemprop="description" content="一个抄写员的星期天，和五条通往不同命运的路。">
+<meta itemprop="image" content="https://tiaguinho-max.github.io/text-game/assets/images/share-cover.jpg">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://tiaguinho-max.github.io/text-game/assets/images/share-cover.jpg">
+<link rel="apple-touch-icon" href="assets/images/share-cover.jpg">
+<meta name="theme-color" content="#1e1510">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 48' fill='none' stroke='%23d4a96a' stroke-width='2.4' stroke-linecap='round'%3E%3Crect width='44' height='48' rx='8' fill='%231b2622' stroke='none'/%3E%3Ccircle cx='22' cy='8' r='3'/%3E%3Cpath d='M8 34c3-5 4-11 5-16 1-5 4-8 9-8s8 3 9 8c1 5 2 11 5 16z'/%3E%3Cellipse cx='22' cy='34' rx='14' ry='3.5'/%3E%3Ccircle cx='22' cy='39' r='2.5' fill='%23d4a96a'/%3E%3C/svg%3E">
+<link rel="preload" href="assets/fonts/Brush.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="preload" href="assets/fonts/Quill.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="preload" href="assets/images/places/place_00.webp" as="image" type="image/webp">
+<link rel="preload" href="assets/images/paper-home.webp" as="image" type="image/webp">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div style="position:fixed;left:-9999px;top:-9999px;width:0;height:0;overflow:hidden;opacity:0;pointer-events:none;" aria-hidden="true"><img src="assets/images/share-cover.jpg" width="600" height="600" alt="" decoding="async"></div>
+<div id="bootLoader" role="status" aria-live="polite"><span>正在展开书页…</span></div>
+
+<main id="home" data-phase="cover">
+  <section id="homeCard">
+    <h1 class="home-title">
+      <span class="title-zh" aria-label="凡夫俗子"><span style="--i:0">凡</span><span style="--i:1">夫</span><span style="--i:2">俗</span><span style="--i:3">子</span></span>
+      <span class="title-pt" lang="pt">Tocarás Tu a Campainha?</span>
+    </h1>
+    <div class="home-actions" id="homeActions">
+      <button type="button" class="primary" onclick="guide(true)">开始游戏</button>
+      <button type="button" id="resume" onclick="restore(read('auto'))">继续游戏</button>
+      <button type="button" onclick="slots()">读取存档</button>
+      <button type="button" onclick="settings()">设置</button>
+      <button type="button" onclick="gallery()">结局图鉴</button>
+      <button type="button" onclick="books(true)">名著与作品介绍</button>
+    </div>
+  </section>
+  <p class="home-enter-hint" id="homeEnterHint" aria-hidden="true">点击屏幕或按 <kbd>Enter</kbd> 展开选项</p>
+</main>
+
+<main id="prologue" hidden lang="pt" aria-label="文学序幕">
+  <div class="prologue-stage">
+    <article id="prologueBook" class="prologue-book">
+      <div class="prologue-leaf" id="prologueLeafLeft"><div class="prologue-copy"></div></div>
+      <div class="prologue-leaf" id="prologueLeafRight"><div class="prologue-copy"></div></div>
+    </article>
+    <div class="prologue-footer" id="prologueFooter">
+      <button type="button" id="prologueGo" class="prologue-go" disabled tabindex="-1" lang="zh-CN">进入正式剧情 ›</button>
+      <p class="prologue-enter-hint" id="prologueEnterHint" lang="zh-CN" aria-hidden="true">点击屏幕或按 <kbd>Enter</kbd> 快进</p>
+    </div>
+  </div>
+  <button type="button" id="prologueSkip" class="prologue-skip" lang="zh-CN">跳过</button>
+</main>
+
+<div id="game" hidden>
+  <div id="world" onclick="forward()"><div id="scene"></div></div>
+  <section id="illustration">
+    <div id="cast"></div>
+    <div id="offstageTag" hidden aria-live="polite"></div>
+    <nav aria-label="主导航">
+      <button type="button" onclick="books(false)">名著原文</button>
+      <button type="button" onclick="gallery()">结局图鉴</button>
+      <button type="button" onclick="slots()">存读档</button>
+      <button type="button" onclick="settings()">设置</button>
+      <button type="button" onclick="menu()">首页</button>
+    </nav>
+  </section>
+  <article>
+    <strong id="chapter"></strong>
+    <div id="readingBody">
+      <div id="readingWheel" aria-label="剧情阅读区">
+        <div id="readingLayers"></div>
+      </div>
+      <button type="button" id="scrollCue" hidden aria-label="向下滑动阅读完整段落" title="向下滑动阅读完整段落">
+        <span>下滑</span>
+        <svg viewBox="0 0 16 10" aria-hidden="true"><path d="M2 2.5 8 8 14 2.5"/></svg>
+      </button>
+      <section id="decision" hidden>
+        <p id="question"></p>
+        <p id="decisionMeta" hidden></p>
+        <div id="options"></div>
+      </section>
+      <button type="button" id="decisionCue" hidden aria-label="向下滑动查看更多选项" title="向下滑动查看更多选项">
+        <span>下滑</span>
+        <svg viewBox="0 0 16 10" aria-hidden="true"><path d="M2 2.5 8 8 14 2.5"/></svg>
+      </button>
+    </div>
+    <footer>
+      <button type="button" id="previous" onclick="back()">‹ 上一段</button>
+      <button type="button" id="jumpLatest" onclick="jumpToLatest()" hidden>回到最新进度</button>
+      <div id="speech">
+        <button type="button" id="pauseBtn" onclick="pauseVoice()">暂停</button>
+        <button type="button" onclick="speak(0)">重播</button>
+        <button type="button" onclick="stopVoice()">跳过配音</button>
+      </div>
+      <button type="button" id="next" class="primary" onclick="forward()">继续 ›</button>
+    </footer>
+  </article>
+</div>
+
+<div hidden id="notice" role="status"></div>
+
+<dialog id="earned" aria-labelledby="earnedTitle" oncancel="event.preventDefault()">
+  <small>达成结局</small>
+  <strong id="earnedTitle"></strong>
+  <div class="earned-actions">
+    <button type="button" class="earned-primary" onclick="endingAction('detail')">查看结局详情</button>
+    <button type="button" onclick="endingAction('gallery')">查看结局图鉴</button>
+    <button type="button" onclick="endingAction('journey')">回顾本次旅程</button>
+    <button type="button" onclick="endingAction('save')">读取存档</button>
+    <button type="button" onclick="endingAction('home')">返回首页</button>
+  </div>
+</dialog>
+
+<canvas id="dust"></canvas>
+
+<dialog id="modal" aria-labelledby="modalHeading">
+  <div class="modal-scroll" id="modalScroll" tabindex="-1">
+    <button type="button" class="modal-close" onclick="modal.close()">关闭 ×</button>
+    <section id="panel"></section>
+  </div>
+</dialog>
+
+<dialog id="promptDialog" aria-labelledby="promptTitle">
+  <div class="prompt-inner">
+    <h3 id="promptTitle"></h3>
+    <p id="promptBody"></p>
+    <div class="prompt-actions" id="promptActions"></div>
+  </div>
+</dialog>
+
+<script>
+(function () {
+  var shown = false;
+  function showBootError() {
+    if (window.__appBooted || shown) return;
+    var loader = document.getElementById('bootLoader');
+    if (!loader || loader.classList.contains('done')) return;
+    shown = true;
+    loader.innerHTML =
+      '<div style="display:flex;flex-direction:column;align-items:center;gap:14px;padding:24px;text-align:center;color:#e7cfa3;font-family:Manuscript,serif;line-height:1.6;">'
+      + '<span>页面资源加载失败，请检查网络后刷新重试。</span>'
+      + '<button type="button" onclick="location.reload()" style="cursor:pointer;padding:8px 20px;border:1px solid rgba(212,169,106,.75);border-radius:3px;background:rgba(46,31,19,.88);color:#f2dfbc;font:inherit;font-size:15px;">刷新重试</button>'
+      + '</div>';
+  }
+  window.addEventListener('error', function () {
+    if (!window.__appBooted) setTimeout(showBootError, 0);
+  }, true);
+  setTimeout(showBootError, 6500);
+})();
+</script>
+<script src="js/data-story.js"></script>
+<script src="js/data-audio.js"></script>
+<script src="js/data-stage.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
