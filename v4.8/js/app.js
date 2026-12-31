@@ -3707,6 +3707,7 @@ function unlockAudioFromGesture() {
 for (const evt of ['pointerdown', 'pointerup', 'click', 'touchstart', 'touchend', 'keydown']) {
   document.addEventListener(evt, unlockAudioFromGesture, { capture: true, passive: true });
 }
+document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
 
 // Initialize app & dismiss boot loader after cover fonts are ready (bounded timeout)
 document.fonts.ready.then(() => {

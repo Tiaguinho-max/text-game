@@ -36,7 +36,7 @@
   --tracking: 0.05em;
 }
 
-* { box-sizing: border-box; }
+* { box-sizing: border-box; touch-action: manipulation; }
 
 html, body {
   margin: 0;
@@ -47,6 +47,7 @@ html, body {
   background: #140f0b;
   color: #fff1d9;
   font: 17px var(--pen);
+  -webkit-tap-highlight-color: transparent;
 }
 
 button, input, select, dialog {
